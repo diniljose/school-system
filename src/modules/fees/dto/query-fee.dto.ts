@@ -19,6 +19,13 @@ export enum FeePeriodType {
 }
 
 export class QueryFeeDto {
+  @ApiPropertyOptional({
+    description: 'School code to query (required for platform admins)',
+  })
+  @IsOptional()
+  @IsString()
+  schoolCode?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsMongoId()

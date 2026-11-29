@@ -120,12 +120,16 @@ export class TimetableController {
     @Body() updateTimetableDto: UpdateTimetableDto,
     @CurrentUser('school') schoolId: string,
     @CurrentUser('_id') userId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+    @CurrentUser('isTenantUser') isTenantUser: boolean,
   ) {
+    const context = { schoolId, schoolCode, isTenantUser };
     return this.timetableService.update(
       id,
       updateTimetableDto,
       schoolId,
       userId,
+      context,
     );
   }
 

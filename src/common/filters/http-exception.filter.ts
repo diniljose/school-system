@@ -20,6 +20,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | object = 'Internal server error';
     let error = 'Internal Server Error';
+    const additionalResponseData: Record<string, unknown> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -27,9 +28,24 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
       if (typeof exceptionResponse === 'string') {
         message = exceptionResponse;
-      } else if (typeof exceptionResponse === 'object') {
-        message = (exceptionResponse as any).message || exceptionResponse;
-        error = (exceptionResponse as any).error || error;
+      } else if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+        const responseBody = exceptionResponse as Record<string, unknown>;
+        const responseMessage = responseBody.message;
+        message =
+          typeof responseMessage === 'string' ||
+          (typeof responseMessage === 'object' && responseMessage !== null)
+            ? responseMessage
+            : exceptionResponse;
+        if (typeof responseBody.error === 'string') {
+          error = responseBody.error;
+        } else if (status === HttpStatus.CONFLICT) {
+          error = 'Conflict';
+        }
+        for (const [key, value] of Object.entries(responseBody)) {
+          if (!['statusCode', 'error', 'message'].includes(key)) {
+            additionalResponseData[key] = value;
+          }
+        }
       }
     } else if (exception instanceof Error) {
       message = exception.message;
@@ -46,6 +62,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       statusCode: status,
       error,
       message,
+      ...additionalResponseData,
       timestamp: new Date().toISOString(),
       path: request.url,
     });

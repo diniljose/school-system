@@ -197,4 +197,12 @@ export class CreateTimetableDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'Allow teacher schedule conflicts after explicit confirmation',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowTeacherConflicts?: boolean;
 }

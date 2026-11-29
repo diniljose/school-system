@@ -37,6 +37,13 @@ export interface TenantContext {
   isTenantUser?: boolean;
 }
 
+interface TeacherConflictPeriod {
+  day: string;
+  teacher?: string | Types.ObjectId;
+  startTime: string;
+  endTime: string;
+}
+
 @Injectable()
 export class TimetableService {
   private readonly logger = new Logger(TimetableService.name);
@@ -110,6 +117,8 @@ export class TimetableService {
     context?: TenantContext,
   ) {
     try {
+      const { allowTeacherConflicts = false, ...timetableInput } =
+        createTimetableDto;
       const classModel = await this.getClassModel(context);
       const academicYearModel = await this.getAcademicYearModel(context);
       const timetableModel = await this.getTimetableModel(context);
@@ -172,8 +181,23 @@ export class TimetableService {
         notes: period.notes,
       }));
 
+      if (createTimetableDto.isActive !== false && !allowTeacherConflicts) {
+        const conflicts = await this.findTeacherScheduleConflicts(
+          schedule,
+          createTimetableDto.academicYear,
+          schoolId,
+          context,
+        );
+        if (conflicts.length > 0) {
+          throw new ConflictException({
+            message: 'Teacher schedule conflicts detected',
+            conflicts,
+          });
+        }
+      }
+
       const timetableData: any = {
-        ...createTimetableDto,
+        ...timetableInput,
         school: new Types.ObjectId(schoolId),
         class: new Types.ObjectId(createTimetableDto.class),
         academicYear: new Types.ObjectId(createTimetableDto.academicYear),
@@ -305,27 +329,105 @@ export class TimetableService {
     return timetable;
   }
 
+  private async findTeacherScheduleConflicts(
+    schedule: TeacherConflictPeriod[],
+    academicYearId: string,
+    schoolId: string,
+    context?: TenantContext,
+    excludeTimetableId?: string,
+  ): Promise<any[]> {
+    const teacherIds = Array.from(
+      new Set(
+        schedule
+          .map((period) => period.teacher?.toString())
+          .filter((teacherId): teacherId is string => !!teacherId),
+      ),
+    );
+    if (teacherIds.length === 0) return [];
+
+    const timetableModel = await this.getTimetableModel(context);
+    const query: any = {
+      academicYear: new Types.ObjectId(academicYearId),
+      isActive: true,
+      'schedule.teacher': {
+        $in: teacherIds.map((teacherId) => new Types.ObjectId(teacherId)),
+      },
+    };
+    if (!context?.isTenantUser) {
+      query.school = new Types.ObjectId(schoolId);
+    }
+    if (excludeTimetableId) {
+      query._id = { $ne: new Types.ObjectId(excludeTimetableId) };
+    }
+
+    const existingTimetables = await timetableModel
+      .find(query)
+      .populate('class', 'name grade')
+      .exec();
+    const conflicts: any[] = [];
+
+    for (const candidate of schedule) {
+      const teacherId = candidate.teacher?.toString();
+      if (!teacherId) continue;
+
+      for (const timetable of existingTimetables) {
+        for (const existingPeriod of timetable.schedule) {
+          if (
+            existingPeriod.teacher?.toString() === teacherId &&
+            existingPeriod.day === candidate.day &&
+            this.isTimeOverlap(
+              candidate.startTime,
+              candidate.endTime,
+              existingPeriod.startTime,
+              existingPeriod.endTime,
+            )
+          ) {
+            conflicts.push({
+              teacher: teacherId,
+              day: candidate.day,
+              time: `${candidate.startTime} - ${candidate.endTime}`,
+              conflictingClass: timetable.class,
+              conflictingSection: timetable.section,
+            });
+          }
+        }
+      }
+    }
+
+    return conflicts;
+  }
+
   async update(
     id: string,
     updateTimetableDto: UpdateTimetableDto,
     schoolId: string,
     modifiedBy: string,
+    context?: TenantContext,
   ) {
     try {
-      const timetable = await this.timetableModel.findOne({
+      const timetableModel = await this.getTimetableModel(context);
+      const classModel = await this.getClassModel(context);
+      const academicYearModel = await this.getAcademicYearModel(context);
+      const timetableQuery: any = {
         _id: new Types.ObjectId(id),
-        school: new Types.ObjectId(schoolId),
-      });
+      };
+      if (!context?.isTenantUser) {
+        timetableQuery.school = new Types.ObjectId(schoolId);
+      }
+      const timetable = await timetableModel.findOne(timetableQuery);
 
       if (!timetable) {
         throw new NotFoundException('Timetable not found');
       }
 
       if (updateTimetableDto.class) {
-        const classExists = await this.classModel.findOne({
+        const classQuery: any = {
           _id: new Types.ObjectId(updateTimetableDto.class),
-          school: new Types.ObjectId(schoolId),
-        });
+        };
+        if (!context?.isTenantUser) {
+          classQuery.school = new Types.ObjectId(schoolId);
+        }
+        const classExists = await classModel.findOne(classQuery);
 
         if (!classExists) {
           throw new NotFoundException('Class not found');
@@ -333,18 +435,54 @@ export class TimetableService {
       }
 
       if (updateTimetableDto.academicYear) {
-        const academicYearExists = await this.academicYearModel.findOne({
+        const academicYearQuery: any = {
           _id: new Types.ObjectId(updateTimetableDto.academicYear),
-          school: new Types.ObjectId(schoolId),
-        });
+        };
+        if (!context?.isTenantUser) {
+          academicYearQuery.school = new Types.ObjectId(schoolId);
+        }
+        const academicYearExists = await academicYearModel.findOne(academicYearQuery);
 
         if (!academicYearExists) {
           throw new NotFoundException('Academic year not found');
         }
       }
 
+      const {
+        allowTeacherConflicts = false,
+        ...timetableUpdateInput
+      } = updateTimetableDto;
+      const scheduleChanged =
+        updateTimetableDto.schedule !== undefined ||
+        updateTimetableDto.academicYear !== undefined ||
+        updateTimetableDto.isActive === true;
+      const willBeActive = updateTimetableDto.isActive ?? timetable.isActive;
+      if (scheduleChanged && willBeActive && !allowTeacherConflicts) {
+        const schedule = (updateTimetableDto.schedule || timetable.schedule).map(
+          (period) => ({
+            day: period.day,
+            teacher: period.teacher?.toString(),
+            startTime: period.startTime,
+            endTime: period.endTime,
+          }),
+        );
+        const conflicts = await this.findTeacherScheduleConflicts(
+          schedule,
+          updateTimetableDto.academicYear || timetable.academicYear.toString(),
+          schoolId,
+          context,
+          id,
+        );
+        if (conflicts.length > 0) {
+          throw new ConflictException({
+            message: 'Teacher schedule conflicts detected',
+            conflicts,
+          });
+        }
+      }
+
       const updateData: any = {
-        ...updateTimetableDto,
+        ...timetableUpdateInput,
         lastModifiedBy: new Types.ObjectId(modifiedBy),
       };
 
@@ -377,7 +515,7 @@ export class TimetableService {
         }));
       }
 
-      const updatedTimetable = await this.timetableModel
+      const updatedTimetable = await timetableModel
         .findByIdAndUpdate(id, updateData, { new: true })
         .populate('class', 'name grade')
         .populate('academicYear', 'name startDate endDate')
@@ -387,7 +525,7 @@ export class TimetableService {
 
       return updatedTimetable;
     } catch (error) {
-      if (error instanceof NotFoundException) {
+      if (error instanceof NotFoundException || error instanceof ConflictException) {
         throw error;
       }
       throw new BadRequestException(

@@ -8,6 +8,8 @@ import {
   ValidateNested,
   MinLength,
   MaxLength,
+  IsDateString,
+  IsMongoId,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -28,7 +30,7 @@ class HolidayDto {
 export class CreateAcademicYearDto {
   @ApiPropertyOptional({ description: 'School ID (auto-derived from auth context if not provided)' })
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   school?: string;
 
   @ApiProperty({ description: 'Academic year name', example: '2024-2025' })
@@ -40,12 +42,12 @@ export class CreateAcademicYearDto {
 
   @ApiProperty({ description: 'Start date (ISO string)' })
   @IsNotEmpty()
-  @IsString()
+  @IsDateString()
   startDate: string;
 
   @ApiProperty({ description: 'End date (ISO string)' })
   @IsNotEmpty()
-  @IsString()
+  @IsDateString()
   endDate: string;
 
   @ApiPropertyOptional({ default: false })

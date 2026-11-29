@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>School Management System | Startup Pitch + Product Documentation</title>
+
+  <style>
+    :root {
+      --bg: #070b18;
+      --bg2: #0b1224;
+      --card: rgba(255, 255, 255, 0.06);
+      --card2: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #e5e7eb;
+      --muted: rgba(229, 231, 235, 0.75);
+      --muted2: rgba(229, 231, 235, 0.55);
+      --accent: #60a5fa;
+      --accent2: #22d3ee;
+      --accent3: #a78bfa;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --radius: 18px;
+      --shadow: 0 24px 70px rgba(0,0,0,0.55);
+      --shadow2: 0 12px 30px rgba(0,0,0,0.35);
+      --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: var(--font);
+      background: radial-gradient(circle at top left, #101a3b 0%, var(--bg) 40%) fixed;
+      color: var(--text);
+      line-height: 1.65;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    /* Smooth scrolling */
+    html { scroll-behavior: smooth; }
+
+    /* Container */
+    .wrap {
+      max-width: 1220px;
+      margin: auto;
+      padding: 28px 20px;
+    }
+
+    /* Top Navbar */
+    .nav {
+      position: sticky;
+      top: 12px;
+      z-index: 999;
+      backdrop-filter: blur(18px);
+      background: rgba(7, 11, 24, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow2);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+    }
+
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 50%, var(--accent3) 100%);
+      box-shadow: 0 10px 30px rgba(96,165,250,0.25);
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .nav-links a {
+      padding: 8px 12px;
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+
+    .nav-links a:hover {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .cta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.10);
+      font-size: 12px;
+      font-weight: 800;
+      color: rgba(229,231,235,0.9);
+    }
+
+    .btn {
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: linear-gradient(135deg, rgba(96,165,250,0.95), rgba(34,211,238,0.95));
+      color: #071018;
+      box-shadow: 0 18px 40px rgba(96,165,250,0.22);
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 22px 55px rgba(96,165,250,0.28);
+    }
+
+    /* Hero */
+    .hero {
+      margin-top: 26px;
+      border-radius: 28px;
+      border: 1px solid var(--border);
+      background: linear-gradient(135deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top right, rgba(96,165,250,0.25), transparent 55%);
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      padding: 62px 52px;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 40px;
+      align-items: center;
+    }
+
+    .hero-title {
+      font-size: 48px;
+      font-weight: 950;
+      line-height: 1.1;
+      letter-spacing: -1px;
+      margin-bottom: 18px;
+    }
+
+    .hero-title span {
+      background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent3));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 620px;
+      margin-bottom: 22px;
+    }
+
+    .hero-meta {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 800;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+      color: rgba(229,231,235,0.9);
+    }
+
+    .hero-right {
+      display: grid;
+      gap: 14px;
+    }
+
+    .mini-card {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+      transition: 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mini-card:hover {
+      transform: translateY(-3px);
+      background: rgba(255,255,255,0.07);
+    }
+
+    .mini-card h4 {
+      font-size: 13px;
+      margin-bottom: 6px;
+      font-weight: 950;
+      letter-spacing: -0.2px;
+    }
+
+    .mini-card p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Animated glow line */
+    .glowline {
+      height: 1px;
+      width: 100%;
+      background: linear-gradient(90deg, transparent, rgba(96,165,250,0.8), transparent);
+      margin: 35px 0;
+      animation: glowmove 3s infinite linear;
+      opacity: 0.85;
+    }
+
+    @keyframes glowmove {
+      0% { filter: blur(0px); opacity: 0.65; }
+      50% { filter: blur(1px); opacity: 1; }
+      100% { filter: blur(0px); opacity: 0.65; }
+    }
+
+    /* Sections */
+    section {
+      margin-top: 60px;
+      border-radius: 24px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.03);
+      box-shadow: 0 12px 50px rgba(0,0,0,0.30);
+      padding: 40px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    section::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top left, rgba(34,211,238,0.15), transparent 60%);
+      pointer-events: none;
+      opacity: 0.6;
+    }
+
+    .section-title {
+      font-size: 24px;
+      font-weight: 950;
+      letter-spacing: -0.4px;
+      margin-bottom: 14px;
+    }
+
+    .section-sub {
+      color: var(--muted);
+      max-width: 900px;
+      margin-bottom: 26px;
+      font-size: 14px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 18px; }
+
+    .card {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: 0 14px 35px rgba(0,0,0,0.25);
+      transition: 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      background: rgba(255,255,255,0.07);
+      border-color: rgba(96,165,250,0.35);
+    }
+
+    .card h4 {
+      font-size: 13px;
+      font-weight: 950;
+      margin-bottom: 8px;
+      letter-spacing: -0.2px;
+    }
+
+    .card p {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.05);
+      font-size: 11px;
+      font-weight: 900;
+      color: rgba(229,231,235,0.9);
+      margin-right: 6px;
+      margin-top: 8px;
+    }
+
+    .tag-green { border-color: rgba(52,211,153,0.35); color: rgba(52,211,153,0.95); }
+    .tag-blue { border-color: rgba(96,165,250,0.35); color: rgba(96,165,250,0.95); }
+    .tag-purple { border-color: rgba(167,139,250,0.35); color: rgba(167,139,250,0.95); }
+    .tag-orange { border-color: rgba(251,191,36,0.35); color: rgba(251,191,36,0.95); }
+
+    /* Timeline */
+    .timeline {
+      margin-top: 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .step {
+      display: flex;
+      gap: 16px;
+      padding: 16px;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.05);
+      transition: 0.2s;
+    }
+
+    .step:hover {
+      transform: translateY(-2px);
+      border-color: rgba(34,211,238,0.25);
+    }
+
+    .step-num {
+      width: 44px;
+      height: 44px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-weight: 950;
+      background: linear-gradient(135deg, rgba(96,165,250,0.85), rgba(34,211,238,0.85));
+      color: #061019;
+      box-shadow: 0 14px 30px rgba(96,165,250,0.20);
+      flex-shrink: 0;
+    }
+
+    .step h4 { font-size: 13px; font-weight: 950; margin-bottom: 5px; }
+    .step p { font-size: 12px; color: var(--muted); }
+
+    /* Wireframe Blocks */
+    .wireframe {
+      background: linear-gradient(135deg, rgba(0,0,0,0.55), rgba(0,0,0,0.35));
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 18px;
+      margin-top: 14px;
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      overflow-x: auto;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.40);
+    }
+
+    .wf-title {
+      font-weight: 950;
+      color: rgba(147,197,253,0.95);
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.03);
+      font-size: 12px;
+    }
+
+    th {
+      text-align: left;
+      padding: 12px;
+      background: rgba(255,255,255,0.08);
+      border-bottom: 1px solid rgba(255,255,255,0.10);
+      font-weight: 950;
+      color: rgba(229,231,235,0.95);
+    }
+
+    td {
+      padding: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      color: rgba(229,231,235,0.85);
+      vertical-align: top;
+    }
+
+    tr:hover td {
+      background: rgba(255,255,255,0.04);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 50px;
+      padding: 26px;
+      border-radius: 22px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.04);
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    /* Responsive */
+    @media (max-width: 980px) {
+      .hero-inner { grid-template-columns: 1fr; padding: 40px 26px; }
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      section { padding: 28px; }
+      .hero-title { font-size: 38px; }
+    }
+
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+
+    <!-- NAV -->
+    <div class="nav">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <div style="font-size:13px;">School Management System</div>
+          <div style="font-size:11px;color:rgba(229,231,235,0.65);font-weight:800;">Startup Pitch + Product Blueprint</div>
+        </div>
+      </div>
+
+      <div class="nav-links">
+        <a href="#mission">Mission</a>
+        <a href="#problem">Problem</a>
+        <a href="#solution">Solution</a>
+        <a href="#ux">UX & UI</a>
+        <a href="#modules">Modules</a>
+        <a href="#roles">Roles</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#tech">Tech</a>
+      </div>
+
+      <div class="cta">
+        <div class="pill">v1.0</div>
+        <a class="btn" href="#demo">View Demo Flow</a>
+      </div>
+    </div>
+
+    <!-- HERO -->
+    <div class="hero">
+      <div class="hero-inner">
+        <div>
+          <div class="hero-title">
+            A complete <span>digital operating system</span> for schools.
+          </div>
+          <div class="hero-sub">
+            A modern multi-tenant SaaS ERP platform built with Angular + NestJS + MongoDB.
+            Designed for scalable school automation: academics, attendance, exams, results, fees, transport, events,
+            notifications, and reporting — secured by enterprise-grade RBAC and tenant isolation.
+          </div>
+
+          <div class="hero-meta">
+            <span class="badge">Multi-Tenant SaaS</span>
+            <span class="badge">Database-per-School</span>
+            <span class="badge">RBAC + Permissions</span>
+            <span class="badge">Dark Theme + Multi Theme</span>
+            <span class="badge">Modern UX Design Ready</span>
+          </div>
+
+          <div class="glowline"></div>
+
+          <div style="color:rgba(229,231,235,0.85);font-size:13px;font-weight:800;">
+            Built for Principals · Teachers · Parents · Students · Finance Teams · Transport Operations
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="mini-card">
+            <h4>⚡ Setup Wizard & Smart Onboarding</h4>
+            <p>Schools can go live step-by-step with a dependency-driven setup assistant.</p>
+          </div>
+
+          <div class="mini-card">
+            <h4>📊 Role-Based Dashboards</h4>
+            <p>Every role gets its own focused dashboard with KPIs, alerts, and quick actions.</p>
+          </div>
+
+          <div class="mini-card">
+            <h4>🔒 Enterprise Security</h4>
+            <p>Granular permissions, audit logs, tenant isolation, and scalable authentication flow.</p>
+          </div>
+
+          <div class="mini-card">
+            <h4>🧠 Future Ready Roadmap</h4>
+            <p>Mobile apps, payment gateway, SMS/WhatsApp integration, AI analytics.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MISSION -->
+    <section id="mission">
+      <div class="section-title">Mission & Vision</div>
+      <div class="section-sub">
+        This is not just a school ERP. It is a complete operational ecosystem designed for modern schools.
+        Our mission is to reduce administrative friction, increase transparency, and enable data-driven decision making.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>🚀 Vision</h4>
+          <p>
+            To become the most trusted and scalable school operating system across regions,
+            enabling schools to run with transparency, automation, and intelligence.
+          </p>
+          <div class="tag tag-blue">Long-term SaaS platform</div>
+          <div class="tag tag-purple">Multi-country expansion</div>
+        </div>
+
+        <div class="card">
+          <h4>🎯 Mission</h4>
+          <p>
+            To simplify school management through a role-based platform that automates daily workflows,
+            preserves student history, and strengthens parent-school communication.
+          </p>
+          <div class="tag tag-green">Automation-first</div>
+          <div class="tag tag-orange">Trust & transparency</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROBLEM -->
+    <section id="problem">
+      <div class="section-title">The Problem</div>
+      <div class="section-sub">
+        Schools operate like multiple disconnected departments — academics, finance, operations, transport, events —
+        mostly relying on paper registers, WhatsApp groups, Excel sheets, and manual reporting.
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4>📉 Fragmented Data</h4>
+          <p>Student history is scattered across notebooks, files, and outdated systems.</p>
+        </div>
+        <div class="card">
+          <h4>⏳ Manual Workload</h4>
+          <p>Attendance, fees, exam schedules, results publishing consume heavy admin time.</p>
+        </div>
+        <div class="card">
+          <h4>💸 Revenue Leakage</h4>
+          <p>Outstanding fees go unnoticed due to weak tracking and delayed reminders.</p>
+        </div>
+        <div class="card">
+          <h4>📢 Communication Chaos</h4>
+          <p>Parents miss updates due to inconsistent announcements and scattered messaging.</p>
+        </div>
+        <div class="card">
+          <h4>🔍 No Visibility</h4>
+          <p>Principals cannot monitor school performance in real time.</p>
+        </div>
+        <div class="card">
+          <h4>🔒 Security Risks</h4>
+          <p>Legacy systems lack proper permissions and audit logging.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SOLUTION -->
+    <section id="solution">
+      <div class="section-title">The Solution</div>
+      <div class="section-sub">
+        A unified SaaS platform that brings the entire school into one secure operational flow.
+        It enables role-based management of academics, finance, operations, communication, and reporting.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>📌 Unified School ERP</h4>
+          <p>
+            One platform for student lifecycle, teacher management, timetables, attendance, exams, fees,
+            transport tracking, events, notifications, and reporting.
+          </p>
+          <div class="tag tag-blue">All-in-one system</div>
+        </div>
+
+        <div class="card">
+          <h4>🔐 Secure Multi-Tenant SaaS</h4>
+          <p>
+            Each school has its own isolated database. No cross-school data mixing. Built for privacy and compliance.
+          </p>
+          <div class="tag tag-green">Database-per-school</div>
+          <div class="tag tag-purple">Enterprise isolation</div>
+        </div>
+
+        <div class="card">
+          <h4>📊 Role-Based Dashboards</h4>
+          <p>
+            Principals see school health. Teachers see their schedules. Parents see their child’s progress.
+            Accountants see collections and dues.
+          </p>
+          <div class="tag tag-orange">Focused experience</div>
+        </div>
+
+        <div class="card">
+          <h4>🧾 Full Student & Teacher History</h4>
+          <p>
+            Permanent portfolio tracking across academic years: enrollment, attendance, results, fees, discipline, transfers.
+          </p>
+          <div class="tag tag-blue">Portfolio system</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DEMO FLOW -->
+    <section id="demo">
+      <div class="section-title">The Product Journey (Demo Flow)</div>
+      <div class="section-sub">
+        This is the recommended flow for onboarding a school and demonstrating the system in a pitch meeting.
+        This flow is designed to highlight the strongest product value first.
+      </div>
+
+      <div class="timeline">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>
+            <h4>School Onboarding</h4>
+            <p>Register school → approve → subscription activation → tenant database creation.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>
+            <h4>Academic Setup</h4>
+            <p>Create academic year → classes → sections → subjects → teachers → class teacher assignments.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>
+            <h4>Student Admission & Parent Linking</h4>
+            <p>Student profile creation → parent profile creation → enrollment mapping → student portfolio begins.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">4</div>
+          <div>
+            <h4>Fees & Finance Activation</h4>
+            <p>Define fee heads → assign fee structure → record payments → generate receipts → outstanding analytics.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">5</div>
+          <div>
+            <h4>Timetable & Attendance</h4>
+            <p>Generate timetable → daily attendance marking → monthly analytics → low attendance alerts.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">6</div>
+          <div>
+            <h4>Exams & Results Publishing</h4>
+            <p>Schedule exams → teacher marks entry → principal approval → publish report cards.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">7</div>
+          <div>
+            <h4>Transport + Events + Notifications</h4>
+            <p>Route setup → student pickup mapping → tracking view → event calendar → announcements.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">8</div>
+          <div>
+            <h4>Reports + Audit Logs</h4>
+            <p>Download exports → compliance reports → activity logs show full traceability.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UX -->
+    <section id="ux">
+      <div class="section-title">UI/UX Philosophy (Modern SaaS Standard)</div>
+      <div class="section-sub">
+        The system UX is designed to feel like a premium SaaS platform (Stripe / Notion / Google Admin style).
+        It is built for clarity, speed, and daily usage efficiency.
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4>⚡ Search-first Experience</h4>
+          <p>Global search to instantly locate students, teachers, invoices, exams, and records.</p>
+          <div class="tag tag-blue">Command Palette (Ctrl+K)</div>
+        </div>
+
+        <div class="card">
+          <h4>📌 Progressive Disclosure</h4>
+          <p>Summaries first. Details on-demand via side panels, tabs, and drilldowns.</p>
+          <div class="tag tag-purple">Less clutter</div>
+        </div>
+
+        <div class="card">
+          <h4>🧩 Consistent Patterns</h4>
+          <p>Tables, filters, exports, bulk actions, and forms follow a single reusable design system.</p>
+          <div class="tag tag-green">Predictable UI</div>
+        </div>
+
+        <div class="card">
+          <h4>✨ Micro-Interactions</h4>
+          <p>Hover effects, animated cards, smooth side panels, skeleton loading, and clean transitions.</p>
+          <div class="tag tag-orange">Modern UI feel</div>
+        </div>
+
+        <div class="card">
+          <h4>🌙 Dark Mode + Themes</h4>
+          <p>Dark theme + multi-color theme switching is already implemented and ready.</p>
+          <div class="tag tag-blue">Theme engine ready</div>
+        </div>
+
+        <div class="card">
+          <h4>📱 Responsive by Default</h4>
+          <p>Optimized for desktops but adaptable for tablets and mobile usage.</p>
+          <div class="tag tag-purple">Mobile-ready UX</div>
+        </div>
+      </div>
+
+      <div class="wireframe">
+        <div class="wf-title">Modern Dashboard Layout (Concept)</div>
+<pre>
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Sidebar (Modules)          | Topbar: Search | Alerts | Profile | Theme     │
+├────────────────────────────────────────────────────────────────────────────┤
+│ KPI Cards: Students | Teachers | Attendance Today | Fee Collected | Alerts │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Charts: Attendance Trend (30 days)  | Fee Collection Trend (6 months)       │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Today Widgets: Timetable | Pending Results | Pending Fees | Upcoming Events │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Activity Feed: "Teacher marked attendance" | "Fee paid" | "Result published"│
+└────────────────────────────────────────────────────────────────────────────┘
+</pre>
+      </div>
+    </section>
+
+    <!-- MODULES -->
+    <section id="modules">
+      <div class="section-title">Modules (Complete Product Coverage)</div>
+      <div class="section-sub">
+        Below is the full system capability list (29 modules). This demonstrates that the platform is not partial —
+        it is a complete end-to-end operational ERP.
+      </div>
+
+      <div class="grid-4">
+        <div class="card"><h4>Academic Years</h4><p>Year lifecycle, active year, history locking.</p></div>
+        <div class="card"><h4>Schools</h4><p>Tenant onboarding, approval, school identity.</p></div>
+        <div class="card"><h4>Subscriptions</h4><p>Plan management, expiry, SaaS control.</p></div>
+        <div class="card"><h4>Roles</h4><p>RBAC roles + permissions mapping.</p></div>
+
+        <div class="card"><h4>Users</h4><p>Account management, activation/deactivation.</p></div>
+        <div class="card"><h4>Students</h4><p>Student lifecycle, portfolio, history.</p></div>
+        <div class="card"><h4>Parents</h4><p>Parent portal and student linking.</p></div>
+        <div class="card"><h4>Teachers</h4><p>Teacher profile, subject mapping.</p></div>
+
+        <div class="card"><h4>Classes</h4><p>Class setup, hierarchy.</p></div>
+        <div class="card"><h4>Sections</h4><p>Section division (A/B/C).</p></div>
+        <div class="card"><h4>Subjects</h4><p>Curriculum and subject allocation.</p></div>
+        <div class="card"><h4>Enrollments</h4><p>Year-wise enrollment tracking.</p></div>
+
+        <div class="card"><h4>Promotions</h4><p>Promotion engine with history.</p></div>
+        <div class="card"><h4>Transfers</h4><p>Student transfer lifecycle.</p></div>
+        <div class="card"><h4>Timetable</h4><p>Weekly scheduling and conflict checks.</p></div>
+        <div class="card"><h4>Attendance</h4><p>Daily/period attendance with reports.</p></div>
+
+        <div class="card"><h4>Exams</h4><p>Exam schedule and planning.</p></div>
+        <div class="card"><h4>Results</h4><p>Marks entry, grading, publishing.</p></div>
+        <div class="card"><h4>Fees</h4><p>Fee setup, payment tracking, receipts.</p></div>
+        <div class="card"><h4>Transport</h4><p>Routes, buses, live tracking.</p></div>
+
+        <div class="card"><h4>Events</h4><p>School calendar and planning.</p></div>
+        <div class="card"><h4>Notifications</h4><p>Announcements & targeted messaging.</p></div>
+        <div class="card"><h4>Reports</h4><p>Exports and analytics dashboards.</p></div>
+        <div class="card"><h4>Activity Logs</h4><p>Audit and compliance tracking.</p></div>
+
+        <div class="card"><h4>Auth</h4><p>JWT authentication and session security.</p></div>
+        <div class="card"><h4>Dashboard</h4><p>Role-based KPI dashboards.</p></div>
+        <div class="card"><h4>Settings</h4><p>School-level configurations.</p></div>
+        <div class="card"><h4>Seed</h4><p>Default initialization & setup.</p></div>
+
+        <div class="card"><h4>Class Teacher Assignments</h4><p>Assign class ownership to teachers.</p></div>
+      </div>
+    </section>
+
+    <!-- ROLES -->
+    <section id="roles">
+      <div class="section-title">User Roles & Experiences</div>
+      <div class="section-sub">
+        Each role gets a personalized dashboard and feature access. This prevents clutter and makes the system scalable.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Platform Admin</h4>
+          <p>Manages SaaS platform, subscriptions, tenant health, school approvals.</p>
+          <div class="tag tag-purple">SaaS Owner</div>
+        </div>
+
+        <div class="card">
+          <h4>Principal / Vice Principal</h4>
+          <p>Oversees academics, reports, staff performance, results publishing.</p>
+          <div class="tag tag-blue">School Leadership</div>
+        </div>
+
+        <div class="card">
+          <h4>Teacher / Class Teacher</h4>
+          <p>Attendance marking, marks entry, class management, parent interaction.</p>
+          <div class="tag tag-green">Academic Execution</div>
+        </div>
+
+        <div class="card">
+          <h4>Parent / Student</h4>
+          <p>Portal access for timetable, results, fees, announcements, progress tracking.</p>
+          <div class="tag tag-orange">Transparency</div>
+        </div>
+
+        <div class="card">
+          <h4>Accountant</h4>
+          <p>Fee collection, receipts, defaulter lists, finance analytics.</p>
+          <div class="tag tag-green">Revenue Control</div>
+        </div>
+
+        <div class="card">
+          <h4>Librarian / Receptionist</h4>
+          <p>Admissions support, student lookup, records verification, operations support.</p>
+          <div class="tag tag-blue">Operations Support</div>
+        </div>
+      </div>
+
+      <table>
+        <tr>
+          <th>Role</th>
+          <th>Main Dashboard Focus</th>
+          <th>Top Actions</th>
+        </tr>
+        <tr>
+          <td>Principal</td>
+          <td>Attendance %, fee collections, exam readiness, reports</td>
+          <td>Publish results, approve schedules, send announcements</td>
+        </tr>
+        <tr>
+          <td>Teacher</td>
+          <td>Today timetable, pending attendance, marks entry</td>
+          <td>Mark attendance, enter results, view students</td>
+        </tr>
+        <tr>
+          <td>Accountant</td>
+          <td>Collections, outstanding dues, defaulter list</td>
+          <td>Record payment, print receipt, send reminders</td>
+        </tr>
+        <tr>
+          <td>Parent</td>
+          <td>Child performance snapshot</td>
+          <td>View results, view fees, view timetable</td>
+        </tr>
+      </table>
+    </section>
+
+    <!-- ROADMAP -->
+    <section id="roadmap">
+      <div class="section-title">Roadmap & Expansion Strategy</div>
+      <div class="section-sub">
+        The platform is built as a scalable SaaS foundation. The roadmap focuses on mobile adoption,
+        payment automation, messaging integration, and AI analytics.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Phase 1 (Current)</h4>
+          <p>Full school ERP foundation: academics, fees, exams, transport, notifications, reports.</p>
+          <div class="tag tag-green">Stable v1</div>
+        </div>
+
+        <div class="card">
+          <h4>Phase 2 (Growth)</h4>
+          <p>Mobile apps, payment gateway, SMS/WhatsApp integration, online admissions portal.</p>
+          <div class="tag tag-blue">Market expansion</div>
+        </div>
+
+        <div class="card">
+          <h4>Phase 3 (AI Automation)</h4>
+          <p>Smart reminders, predictive attendance, performance analytics, AI reports.</p>
+          <div class="tag tag-purple">AI-driven school intelligence</div>
+        </div>
+
+        <div class="card">
+          <h4>Phase 4 (Regional Scale)</h4>
+          <p>Multi-language support, multi-country grading system, compliance exports.</p>
+          <div class="tag tag-orange">Global readiness</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TECH APPENDIX -->
+    <section id="tech">
+      <div class="section-title">Technical Appendix (CTO / Developer Confidence)</div>
+      <div class="section-sub">
+        While this is a product-focused pitch document, the technical foundation is enterprise-ready.
+        Below is the architecture summary to build trust with technical stakeholders and investors.
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4>Frontend</h4>
+          <p>Angular SPA with reusable UI components and role-based routing guards.</p>
+          <div class="tag tag-blue">Angular</div>
+        </div>
+
+        <div class="card">
+          <h4>Backend</h4>
+          <p>NestJS modular architecture with DTO validation, guards, interceptors, and service layers.</p>
+          <div class="tag tag-purple">NestJS</div>
+        </div>
+
+        <div class="card">
+          <h4>Database</h4>
+          <p>MongoDB with database-per-school tenant isolation for maximum privacy.</p>
+          <div class="tag tag-green">MongoDB</div>
+        </div>
+      </div>
+
+      <div class="wireframe">
+        <div class="wf-title">Multi-Tenant Architecture Overview</div>
+<pre>
+Angular Frontend (Browser)
+     |
+     | HTTPS REST API (JWT)
+     v
+NestJS Backend
+     |
+     | Tenant Resolver (schoolCode)
+     v
+MongoDB Tenant DB (Per School)
+     |
+     + Students + Parents + Teachers
+     + Attendance + Fees + Timetable
+     + Exams + Results + Reports
+     + Transport + Events + Notifications
+     + Activity Logs
+</pre>
+      </div>
+
+      <div class="card">
+        <h4>Security Model</h4>
+        <p>
+          Authentication uses JWT. Authorization uses RBAC + granular permissions.
+          Every critical action is traceable through Activity Logs.
+        </p>
+        <div class="tag tag-blue">JWT</div>
+        <div class="tag tag-purple">RBAC</div>
+        <div class="tag tag-orange">Audit Logs</div>
+      </div>
+
+      <table>
+        <tr>
+          <th>Security Component</th>
+          <th>Implementation</th>
+          <th>Purpose</th>
+        </tr>
+        <tr>
+          <td>JWT Authentication</td>
+          <td>Access + Refresh token strategy</td>
+          <td>Secure sessions and API access</td>
+        </tr>
+        <tr>
+          <td>RBAC + Permissions</td>
+          <td>Roles + granular permissions enum</td>
+          <td>Feature-level access control</td>
+        </tr>
+        <tr>
+          <td>Database Isolation</td>
+          <td>Database-per-school</td>
+          <td>Tenant privacy and compliance</td>
+        </tr>
+        <tr>
+          <td>Audit Logs</td>
+          <td>Activity Logs module</td>
+          <td>Traceability and compliance</td>
+        </tr>
+      </table>
+    </section>
+
+    <!-- FINAL PITCH -->
+    <section id="final">
+      <div class="section-title">Final Pitch Summary</div>
+      <div class="section-sub">
+        This platform is positioned as a scalable SaaS operating system for schools.
+        It is designed not only for daily school administration but also for long-term data intelligence.
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4>📈 Business Value</h4>
+          <p>Reduces manual workload and operational cost through automation.</p>
+        </div>
+        <div class="card">
+          <h4>💰 Revenue Growth</h4>
+          <p>Improves fee collection through analytics and reminders.</p>
+        </div>
+        <div class="card">
+          <h4>🔒 Trust & Compliance</h4>
+          <p>Audit logs + tenant isolation builds institutional trust.</p>
+        </div>
+      </div>
+
+      <div class="glowline"></div>
+
+      <div class="card">
+        <h4>Why This is Funding-Ready</h4>
+        <p>
+          The system is already architected as a SaaS product with multi-tenancy, RBAC, scalable modules,
+          and complete school workflows. The next growth phase is primarily market expansion + integrations,
+          not core feature building.
+        </p>
+        <div class="tag tag-green">Ready to scale</div>
+        <div class="tag tag-blue">Ready for pilot schools</div>
+        <div class="tag tag-purple">Enterprise-ready architecture</div>
+      </div>
+    </section>
+
+    <footer>
+      <div style="font-weight:900;color:rgba(229,231,235,0.95);margin-bottom:6px;">
+        School Management System — Product Pitch + Documentation
+      </div>
+      <div>
+        Built with Angular + NestJS + MongoDB | SaaS Multi-Tenant ERP | Version 1.0
+      </div>
+      <div style="margin-top:8px;">
+        © 2026 - Confidential Startup Document
+      </div>
+    </footer>
+
+  </div>
+</body>
+</html>

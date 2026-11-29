@@ -21,6 +21,7 @@ import { CreateAcademicYearDto } from './dto/create-academic-year.dto';
 import { UpdateAcademicYearDto } from './dto/update-academic-year.dto';
 import { AddTermDto } from './dto/add-term.dto';
 import { AddHolidayDto } from './dto/add-holiday.dto';
+import { QuickCreateAcademicYearDto } from './dto/quick-create-academic-year.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { SchoolAccessGuard } from '../../common/guards/school-access.guard';
@@ -45,6 +46,20 @@ export class AcademicYearsController {
   create(@Body() createAcademicYearDto: CreateAcademicYearDto, @Request() req) {
     // Pass user context for tenant-aware operations
     return this.academicYearsService.create(createAcademicYearDto, {
+      schoolId: req.user.school,
+      schoolCode: req.user.schoolCode,
+      isTenantUser: req.user.isTenantUser,
+    });
+  }
+
+  @Post('quick-create')
+  @RequirePermissions('academic-year:create')
+  @ApiOperation({
+    summary: 'Quickly create an academic year using the current school date pattern',
+  })
+  @ApiResponse({ status: 201, description: 'Academic year created or already exists' })
+  quickCreate(@Body() dto: QuickCreateAcademicYearDto, @Request() req) {
+    return this.academicYearsService.quickCreate(dto.name, {
       schoolId: req.user.school,
       schoolCode: req.user.schoolCode,
       isTenantUser: req.user.isTenantUser,

@@ -1,0 +1,2145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>School Management System - Full Product & Technical Documentation</title>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 20px auto;
+      background: white;
+      border-radius: 14px;
+      padding: 50px;
+      box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+    }
+
+    /* OLD CLEAN HEADER STYLE (RESTORED) */
+    .header {
+      text-align: center;
+      background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+      border-radius: 14px;
+      padding: 55px 30px;
+      margin-bottom: 45px;
+      color: white;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+    }
+
+    .header h1 {
+      font-size: 42px;
+      font-weight: 800;
+      margin-bottom: 12px;
+      letter-spacing: -0.8px;
+    }
+
+    .header h2 {
+      font-size: 16px;
+      font-weight: 500;
+      opacity: 0.95;
+      margin-bottom: 14px;
+    }
+
+    .header .meta {
+      margin-top: 12px;
+      font-size: 13px;
+      opacity: 0.9;
+    }
+
+    .badges {
+      margin-top: 18px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.18);
+      font-size: 12px;
+      font-weight: 600;
+      margin: 4px;
+    }
+
+    .toc {
+      background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+      padding: 28px;
+      border-radius: 14px;
+      border: 1px solid #cbd5e1;
+      margin-bottom: 45px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    .toc h3 {
+      font-size: 18px;
+      margin-bottom: 16px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .toc ul {
+      list-style: none;
+      column-count: 2;
+      column-gap: 30px;
+    }
+
+    .toc li {
+      margin-bottom: 10px;
+    }
+
+    .toc a {
+      text-decoration: none;
+      font-weight: 600;
+      color: #1e40af;
+    }
+
+    .toc a:hover {
+      text-decoration: underline;
+      color: #0f172a;
+    }
+
+    section {
+      margin-bottom: 60px;
+      page-break-inside: avoid;
+    }
+
+    section h2 {
+      font-size: 26px;
+      font-weight: 900;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 3px solid #1e40af;
+      letter-spacing: -0.4px;
+    }
+
+    section h3 {
+      font-size: 18px;
+      margin-top: 26px;
+      margin-bottom: 12px;
+      font-weight: 800;
+      color: #1e40af;
+    }
+
+    section h4 {
+      font-size: 14px;
+      margin-top: 18px;
+      margin-bottom: 10px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 10px 0;
+      color: #334155;
+    }
+
+    .info-box {
+      background: #dbeafe;
+      border-left: 5px solid #2563eb;
+      padding: 16px 18px;
+      border-radius: 10px;
+      margin: 18px 0;
+      color: #0f172a;
+    }
+
+    .warning-box {
+      background: #fef3c7;
+      border-left: 5px solid #d97706;
+      padding: 16px 18px;
+      border-radius: 10px;
+      margin: 18px 0;
+      color: #0f172a;
+    }
+
+    .success-box {
+      background: #dcfce7;
+      border-left: 5px solid #16a34a;
+      padding: 16px 18px;
+      border-radius: 10px;
+      margin: 18px 0;
+      color: #0f172a;
+    }
+
+    .card {
+      background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 18px 18px;
+      margin: 14px 0;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    .card strong {
+      color: #0f172a;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      font-size: 13px;
+    }
+
+    table th {
+      background: #0f172a;
+      color: white;
+      text-align: left;
+      padding: 12px;
+      font-weight: 800;
+    }
+
+    table td {
+      padding: 12px;
+      border-top: 1px solid #e2e8f0;
+      vertical-align: top;
+      color: #334155;
+    }
+
+    table tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 3px 4px 3px 0;
+    }
+
+    .tag-dark {
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+
+    .tag-green {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .tag-orange {
+      background: #ffedd5;
+      color: #9a3412;
+    }
+
+    .tag-purple {
+      background: #ede9fe;
+      color: #5b21b6;
+    }
+
+    .wireframe {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #e2e8f0;
+      border-radius: 14px;
+      padding: 20px;
+      margin: 18px 0;
+      overflow-x: auto;
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .wireframe-title {
+      font-weight: 900;
+      color: #93c5fd;
+      margin-bottom: 12px;
+      font-size: 13px;
+      letter-spacing: 0.3px;
+    }
+
+    ul {
+      margin-left: 20px;
+      margin-top: 8px;
+      margin-bottom: 10px;
+      color: #334155;
+    }
+
+    ol {
+      margin-left: 20px;
+      margin-top: 8px;
+      margin-bottom: 10px;
+      color: #334155;
+    }
+
+    code {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      margin-top: 10px;
+    }
+
+    .page-break {
+      page-break-after: always;
+    }
+
+    @media print {
+      body { background: white; }
+      .container { box-shadow: none; margin: 0; padding: 20px; }
+      .toc ul { column-count: 1; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <!-- HEADER -->
+    <div class="header">
+      <h1>School Management System</h1>
+      <h2>A complete digital operating system for schools (Multi-Tenant SaaS ERP)</h2>
+
+      <div class="badges">
+        <span class="badge">Angular Frontend</span>
+        <span class="badge">NestJS Backend</span>
+        <span class="badge">MongoDB</span>
+        <span class="badge">JWT Authentication</span>
+        <span class="badge">RBAC + Permissions</span>
+        <span class="badge">Database-per-School SaaS</span>
+        <span class="badge">Dark Theme + Multi Theme</span>
+      </div>
+
+      <div class="meta">
+        <p><strong>Version:</strong> v1.0</p>
+        <p><strong>Generated:</strong> 17 May 2026</p>
+      </div>
+    </div>
+
+    <!-- TOC -->
+    <div class="toc">
+      <h3>📋 Table of Contents</h3>
+      <ul>
+        <li><a href="#executive-summary">1. Executive Summary</a></li>
+        <li><a href="#vision-mission">2. Vision, Mission & Strategy</a></li>
+        <li><a href="#personas">3. Stakeholders & Personas</a></li>
+        <li><a href="#feature-map">4. Platform Capabilities (Feature Map)</a></li>
+        <li><a href="#setup-journey">5. School Setup Journey (Dependency Flow)</a></li>
+        <li><a href="#ux-architecture">6. Navigation & UX Architecture</a></li>
+        <li><a href="#dashboards">7. Role-Based Dashboard Design</a></li>
+        <li><a href="#modules">8. Module-by-Module Documentation</a></li>
+        <li><a href="#wireframes">9. Wireframes & UI Flow Specifications</a></li>
+        <li><a href="#design-system">10. Design System & UI Style Guide</a></li>
+        <li><a href="#architecture">11. Technical Architecture</a></li>
+        <li><a href="#multitenancy">12. Multi-Tenancy Strategy</a></li>
+        <li><a href="#database">13. Database Design & Entity Relationships</a></li>
+        <li><a href="#auth">14. Authentication & Authorization</a></li>
+        <li><a href="#api">15. API Documentation Overview</a></li>
+        <li><a href="#security">16. Security & Compliance</a></li>
+        <li><a href="#performance">17. Performance & Scalability Plan</a></li>
+        <li><a href="#roadmap">18. Product Roadmap</a></li>
+        <li><a href="#advantage">19. Competitive Advantage</a></li>
+        <li><a href="#summary">20. Final Summary & Adoption Pitch</a></li>
+      </ul>
+    </div>
+
+    <!-- EXEC SUMMARY -->
+    <section id="executive-summary">
+      <h2>1. Executive Summary</h2>
+
+      <p>
+        The <strong>School Management System</strong> is a complete SaaS-ready platform built to digitize and automate
+        the entire operational lifecycle of a school. It unifies academics, people management, finance, transport,
+        communication, reporting, and compliance into a single secure system.
+      </p>
+
+      <div class="info-box">
+        <strong>What problem does this solve?</strong>
+        <ul>
+          <li>Disconnected school operations across paper registers and Excel sheets</li>
+          <li>Manual attendance and delayed reporting</li>
+          <li>Fee tracking issues leading to revenue loss</li>
+          <li>Lack of student history preservation</li>
+          <li>Communication gaps between school staff and parents</li>
+          <li>Difficulty managing multiple roles and responsibilities securely</li>
+        </ul>
+      </div>
+
+      <div class="success-box">
+        <strong>Solution Summary:</strong>
+        <p>
+          A single unified ERP system that supports student lifecycle management, teacher management, class scheduling,
+          attendance, exams and results, fees collection, transport routes, event management, notifications, analytics,
+          and audit tracking — with secure RBAC permissions and tenant isolation.
+        </p>
+      </div>
+
+      <h3>Business Impact & ROI</h3>
+      <div class="grid-3">
+        <div class="card">
+          <strong>📉 Reduced Manual Work</strong>
+          <p>Automates attendance, results publishing, fee tracking, and report generation.</p>
+        </div>
+        <div class="card">
+          <strong>💰 Improved Fee Collection</strong>
+          <p>Outstanding fee analytics, reminders, and payment tracking reduce revenue leakage.</p>
+        </div>
+        <div class="card">
+          <strong>📊 Decision Ready Analytics</strong>
+          <p>Principals and admins can monitor school performance in real-time.</p>
+        </div>
+      </div>
+
+      <h3>Key Differentiators</h3>
+      <div class="card">
+        <ul>
+          <li><strong>Database-per-School</strong> SaaS model for maximum privacy and security.</li>
+          <li><strong>Granular Permissions</strong> enabling module-level access control.</li>
+          <li><strong>Student & Teacher Portfolio Tracking</strong> across multiple academic years.</li>
+          <li><strong>Enterprise UX Patterns</strong> including bulk actions, side panels, and analytics dashboards.</li>
+          <li><strong>Modern Theme System</strong> with dark mode and multi-color theme selection already implemented.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- VISION -->
+    <section id="vision-mission">
+      <h2>2. Vision, Mission & Product Strategy</h2>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>🚀 Vision</h4>
+          <p>
+            To become the most trusted and scalable school operating system that enables educational institutions to run
+            efficiently, transparently, and intelligently in a digital-first world.
+          </p>
+        </div>
+
+        <div class="card">
+          <h4>🎯 Mission</h4>
+          <p>
+            To simplify and automate school operations by delivering a secure, role-based platform that improves
+            transparency, reduces manual effort, and enhances student academic outcomes.
+          </p>
+        </div>
+      </div>
+
+      <h3>Core Product Principles</h3>
+      <div class="card">
+        <ul>
+          <li><strong>Automation First:</strong> reduce repetitive manual workflows.</li>
+          <li><strong>Role Clarity:</strong> each role sees only relevant features.</li>
+          <li><strong>Permanent History:</strong> academic history must never be lost.</li>
+          <li><strong>Auditability:</strong> critical actions must be logged and traceable.</li>
+          <li><strong>SaaS Scalability:</strong> architecture must support thousands of schools.</li>
+        </ul>
+      </div>
+
+      <div class="warning-box">
+        <strong>Strategic Goal:</strong>
+        <p>
+          The platform is designed not just as software, but as a long-term ecosystem where schools can operate with
+          predictable processes, real-time visibility, and reduced dependency on manual administration.
+        </p>
+      </div>
+    </section>
+
+    <!-- PERSONAS -->
+    <section id="personas" class="page-break">
+      <h2>3. Stakeholders & Personas</h2>
+
+      <p>
+        The system supports multiple roles, each designed with a focused experience, dashboards, and permission-based navigation.
+      </p>
+
+      <table>
+        <tr>
+          <th>Role</th>
+          <th>Responsibilities</th>
+          <th>Main Screens Used</th>
+          <th>Business Outcome</th>
+        </tr>
+
+        <tr>
+          <td><strong>Platform Admin</strong></td>
+          <td>Manage schools, subscriptions, platform health, tenant logs</td>
+          <td>Schools, Subscriptions, Activity Logs, Roles, Settings</td>
+          <td>Stable SaaS platform operations</td>
+        </tr>
+
+        <tr>
+          <td><strong>Principal</strong></td>
+          <td>Oversee academics, approve results, monitor staff, view reports</td>
+          <td>Dashboard, Exams, Results, Reports, Attendance</td>
+          <td>School-wide governance and compliance</td>
+        </tr>
+
+        <tr>
+          <td><strong>Vice Principal</strong></td>
+          <td>Assist daily operations, monitor events, attendance exceptions</td>
+          <td>Dashboard, Timetable, Events, Attendance</td>
+          <td>Smooth daily operations</td>
+        </tr>
+
+        <tr>
+          <td><strong>Teacher</strong></td>
+          <td>Teaching workflow, attendance marking, marks entry</td>
+          <td>Attendance, Results Entry, Timetable, Student Profile</td>
+          <td>Academic performance management</td>
+        </tr>
+
+        <tr>
+          <td><strong>Class Teacher</strong></td>
+          <td>Class-level monitoring, parent coordination, student discipline</td>
+          <td>Class Students, Attendance Summary, Results, Notifications</td>
+          <td>Better class performance and parent trust</td>
+        </tr>
+
+        <tr>
+          <td><strong>Parent</strong></td>
+          <td>Track child performance, attendance, fees, events</td>
+          <td>Parent Portal, Fee Status, Results, Notifications</td>
+          <td>Transparency and engagement</td>
+        </tr>
+
+        <tr>
+          <td><strong>Student</strong></td>
+          <td>View timetable, results, exam schedules</td>
+          <td>Student Dashboard, Timetable, Results</td>
+          <td>Academic clarity</td>
+        </tr>
+
+        <tr>
+          <td><strong>Accountant</strong></td>
+          <td>Fee setup, fee collection, receipts, outstanding tracking</td>
+          <td>Fees Module, Reports, Notifications</td>
+          <td>Revenue stability</td>
+        </tr>
+
+        <tr>
+          <td><strong>Librarian</strong></td>
+          <td>Student lookup, membership tracking (future)</td>
+          <td>Students, Reports</td>
+          <td>Efficient library operations</td>
+        </tr>
+
+        <tr>
+          <td><strong>Receptionist</strong></td>
+          <td>Admissions entry, parent inquiries, student registration</td>
+          <td>Students, Parents, Notifications</td>
+          <td>Faster onboarding</td>
+        </tr>
+      </table>
+
+      <div class="info-box">
+        <strong>Permissions Model:</strong>
+        <p>
+          The platform uses <strong>RBAC + Granular Permission Access</strong>.
+          Even if a user has a role, access can be controlled at feature/action level (view/create/edit/delete/publish/export).
+        </p>
+      </div>
+    </section>
+
+    <!-- FEATURE MAP -->
+    <section id="feature-map">
+      <h2>4. Platform Capabilities (Feature Map)</h2>
+
+      <p>
+        Below is the complete module mapping extracted from the codebase. Each module is treated as a business capability
+        with defined dependencies and primary user ownership.
+      </p>
+
+      <table>
+        <tr>
+          <th>Module</th>
+          <th>Business Purpose</th>
+          <th>Key Features</th>
+          <th>Primary Roles</th>
+          <th>Dependencies</th>
+        </tr>
+
+        <tr>
+          <td><strong>Schools</strong></td>
+          <td>Tenant onboarding & school identity</td>
+          <td>Register school, approve school, tenant DB creation</td>
+          <td>Platform Admin</td>
+          <td>Subscriptions</td>
+        </tr>
+
+        <tr>
+          <td><strong>Subscriptions</strong></td>
+          <td>SaaS billing lifecycle</td>
+          <td>Plan assignment, expiry tracking, activation/deactivation</td>
+          <td>Platform Admin</td>
+          <td>Schools</td>
+        </tr>
+
+        <tr>
+          <td><strong>Academic Years</strong></td>
+          <td>Academic year lifecycle management</td>
+          <td>Year creation, active year selection, year locking</td>
+          <td>Principal</td>
+          <td>Schools</td>
+        </tr>
+
+        <tr>
+          <td><strong>Classes</strong></td>
+          <td>Grade/class setup</td>
+          <td>Class creation, class metadata, student mapping</td>
+          <td>Principal</td>
+          <td>Academic Years</td>
+        </tr>
+
+        <tr>
+          <td><strong>Sections</strong></td>
+          <td>Section grouping inside classes</td>
+          <td>Section creation, section assignment</td>
+          <td>Principal</td>
+          <td>Classes</td>
+        </tr>
+
+        <tr>
+          <td><strong>Subjects</strong></td>
+          <td>Curriculum setup</td>
+          <td>Subject creation, class mapping</td>
+          <td>Principal</td>
+          <td>Classes</td>
+        </tr>
+
+        <tr>
+          <td><strong>Teachers</strong></td>
+          <td>Teacher profile and history management</td>
+          <td>Registration, profile, subject assignment</td>
+          <td>Principal</td>
+          <td>Schools</td>
+        </tr>
+
+        <tr>
+          <td><strong>Class Teacher Assignments</strong></td>
+          <td>Assign class ownership</td>
+          <td>Assign teacher to class, replace class teacher, history log</td>
+          <td>Principal</td>
+          <td>Teachers, Classes</td>
+        </tr>
+
+        <tr>
+          <td><strong>Students</strong></td>
+          <td>Student lifecycle</td>
+          <td>Admission, profile, status, portfolio, documents</td>
+          <td>Receptionist, Principal</td>
+          <td>Academic Years, Classes, Sections</td>
+        </tr>
+
+        <tr>
+          <td><strong>Parents</strong></td>
+          <td>Parent portal management</td>
+          <td>Create parent profile, link student accounts</td>
+          <td>Receptionist</td>
+          <td>Students</td>
+        </tr>
+
+        <tr>
+          <td><strong>Enrollments</strong></td>
+          <td>Academic year enrollment history</td>
+          <td>Enroll student into class/section, track year movement</td>
+          <td>Principal</td>
+          <td>Students, Academic Years</td>
+        </tr>
+
+        <tr>
+          <td><strong>Promotions</strong></td>
+          <td>Promotion engine</td>
+          <td>Promote students to next class/year</td>
+          <td>Principal</td>
+          <td>Enrollments, Academic Years</td>
+        </tr>
+
+        <tr>
+          <td><strong>Transfers</strong></td>
+          <td>Transfer workflows</td>
+          <td>Transfer out, transfer in, transfer history</td>
+          <td>Principal</td>
+          <td>Students</td>
+        </tr>
+
+        <tr>
+          <td><strong>Timetable</strong></td>
+          <td>Scheduling management</td>
+          <td>Weekly timetable, teacher allocation, export</td>
+          <td>Principal</td>
+          <td>Teachers, Subjects</td>
+        </tr>
+
+        <tr>
+          <td><strong>Attendance</strong></td>
+          <td>Attendance lifecycle</td>
+          <td>Mark attendance, reports, leave tracking</td>
+          <td>Teacher, Class Teacher</td>
+          <td>Timetable, Enrollments</td>
+        </tr>
+
+        <tr>
+          <td><strong>Exams</strong></td>
+          <td>Exam scheduling</td>
+          <td>Create exams, assign classes/subjects, publish schedule</td>
+          <td>Principal</td>
+          <td>Academic Years, Subjects</td>
+        </tr>
+
+        <tr>
+          <td><strong>Results</strong></td>
+          <td>Marks and publishing</td>
+          <td>Result entry, grading, publish report cards</td>
+          <td>Teacher, Principal</td>
+          <td>Exams</td>
+        </tr>
+
+        <tr>
+          <td><strong>Fees</strong></td>
+          <td>Finance and collections</td>
+          <td>Fee setup, payments, receipts, dues, reminders</td>
+          <td>Accountant</td>
+          <td>Students</td>
+        </tr>
+
+        <tr>
+          <td><strong>Transport</strong></td>
+          <td>Bus routes & tracking</td>
+          <td>Routes, buses, student pickup mapping, live tracking</td>
+          <td>Principal</td>
+          <td>Students</td>
+        </tr>
+
+        <tr>
+          <td><strong>Events</strong></td>
+          <td>School calendar</td>
+          <td>Create events, publish calendar</td>
+          <td>Principal</td>
+          <td>Academic Years</td>
+        </tr>
+
+        <tr>
+          <td><strong>Notifications</strong></td>
+          <td>Communication engine</td>
+          <td>SMS/email/push notification scheduling</td>
+          <td>Principal</td>
+          <td>Events, Fees</td>
+        </tr>
+
+        <tr>
+          <td><strong>Reports</strong></td>
+          <td>Analytics and exports</td>
+          <td>Attendance reports, fee reports, exam reports</td>
+          <td>Principal</td>
+          <td>All Modules</td>
+        </tr>
+
+        <tr>
+          <td><strong>Activity Logs</strong></td>
+          <td>Audit and compliance tracking</td>
+          <td>Log create/update/delete, track sensitive operations</td>
+          <td>Platform Admin, Principal</td>
+          <td>All Modules</td>
+        </tr>
+
+        <tr>
+          <td><strong>Users</strong></td>
+          <td>Account management</td>
+          <td>Create users, assign roles, activate/deactivate</td>
+          <td>Principal</td>
+          <td>Roles</td>
+        </tr>
+
+        <tr>
+          <td><strong>Roles</strong></td>
+          <td>RBAC role definition</td>
+          <td>Create roles, assign permissions, attach users</td>
+          <td>Platform Admin</td>
+          <td>Users</td>
+        </tr>
+
+        <tr>
+          <td><strong>Settings</strong></td>
+          <td>System preferences</td>
+          <td>School config, attendance rules, grading rules</td>
+          <td>Platform Admin, Principal</td>
+          <td>Roles</td>
+        </tr>
+
+        <tr>
+          <td><strong>Auth</strong></td>
+          <td>Authentication engine</td>
+          <td>Login, token issuance, refresh tokens</td>
+          <td>All Roles</td>
+          <td>Users</td>
+        </tr>
+
+        <tr>
+          <td><strong>Dashboard</strong></td>
+          <td>Role-based KPIs</td>
+          <td>KPI cards, charts, quick actions</td>
+          <td>All Roles</td>
+          <td>All Modules</td>
+        </tr>
+
+        <tr>
+          <td><strong>Seed</strong></td>
+          <td>Default initialization</td>
+          <td>Insert base roles, permissions, demo data</td>
+          <td>Platform Admin</td>
+          <td>Platform</td>
+        </tr>
+      </table>
+    </section>
+
+    <!-- SETUP JOURNEY -->
+    <section id="setup-journey" class="page-break">
+      <h2>5. School Setup Journey (Dependency Flow)</h2>
+
+      <p>
+        The system is designed to guide schools through a dependency-driven setup process.
+        Without proper setup order, features like attendance, timetable, and exams cannot function reliably.
+      </p>
+
+      <div class="info-box">
+        <strong>Recommended Setup Flow (Launch Path):</strong>
+        <ol>
+          <li>School Registration & Approval</li>
+          <li>Subscription Activation</li>
+          <li>Academic Year Setup</li>
+          <li>Classes Setup</li>
+          <li>Sections Setup</li>
+          <li>Subjects Setup</li>
+          <li>Teacher Registration</li>
+          <li>Class Teacher Assignments</li>
+          <li>Student Admission</li>
+          <li>Parent Account Creation</li>
+          <li>Enrollments Setup</li>
+          <li>Fee Structure Setup</li>
+          <li>Timetable Creation</li>
+          <li>Attendance Activation</li>
+          <li>Exam Setup</li>
+          <li>Results Entry & Publishing</li>
+          <li>Transport Setup</li>
+          <li>Events & Notifications Setup</li>
+          <li>Reports & Monitoring</li>
+          <li>Audit Logs Review</li>
+        </ol>
+      </div>
+
+      <h3>School Launch Assistant (Wizard UX Concept)</h3>
+      <div class="card">
+        <p>
+          A guided onboarding wizard ensures schools complete all mandatory configuration before going live.
+        </p>
+        <ul>
+          <li><strong>Step 1:</strong> School Profile Setup</li>
+          <li><strong>Step 2:</strong> Academic Year Setup</li>
+          <li><strong>Step 3:</strong> Classes & Sections Setup</li>
+          <li><strong>Step 4:</strong> Subjects Setup</li>
+          <li><strong>Step 5:</strong> Teacher Setup</li>
+          <li><strong>Step 6:</strong> Class Teacher Assignments</li>
+          <li><strong>Step 7:</strong> Student Admission & Parent Linking</li>
+          <li><strong>Step 8:</strong> Fee Setup</li>
+          <li><strong>Step 9:</strong> Timetable Setup</li>
+          <li><strong>Step 10:</strong> Transport Setup</li>
+          <li><strong>Step 11:</strong> Events Setup</li>
+          <li><strong>Step 12:</strong> System Go Live</li>
+        </ul>
+      </div>
+
+      <div class="success-box">
+        <strong>School Readiness Indicators:</strong>
+        <ul>
+          <li>Active Academic Year configured</li>
+          <li>Classes + Sections + Subjects configured</li>
+          <li>Teachers assigned and class teachers allocated</li>
+          <li>Students enrolled successfully</li>
+          <li>Timetable is ready with no conflicts</li>
+          <li>Fee structures assigned</li>
+          <li>Transport routes assigned (if applicable)</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- UX ARCH -->
+    <section id="ux-architecture">
+      <h2>6. Navigation & UX Architecture</h2>
+
+      <h3>Sidebar Grouping (Recommended SaaS Structure)</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h4>📚 Academics</h4>
+          <p>
+            Academic Years, Classes, Sections, Subjects, Timetable, Attendance, Exams, Results, Promotions, Transfers.
+          </p>
+        </div>
+
+        <div class="card">
+          <h4>👥 People</h4>
+          <p>
+            Students, Parents, Teachers, Class Teacher Assignments, Enrollments, Users.
+          </p>
+        </div>
+
+        <div class="card">
+          <h4>💰 Finance</h4>
+          <p>
+            Fees, Subscriptions (Platform Level).
+          </p>
+        </div>
+
+        <div class="card">
+          <h4>🚌 Operations</h4>
+          <p>
+            Transport, Events, Notifications.
+          </p>
+        </div>
+
+        <div class="card">
+          <h4>📊 Reports & Monitoring</h4>
+          <p>
+            Reports, Activity Logs, Dashboard.
+          </p>
+        </div>
+
+        <div class="card">
+          <h4>⚙️ Administration</h4>
+          <p>
+            Roles, Settings, Schools (Platform Admin only).
+          </p>
+        </div>
+      </div>
+
+      <h3>Topbar Design</h3>
+      <div class="card">
+        <ul>
+          <li><strong>Global Search:</strong> Search students, teachers, invoices, results.</li>
+          <li><strong>Notifications Bell:</strong> Shows alerts and announcements.</li>
+          <li><strong>Quick Add Menu (+):</strong> Add student, create event, record fee payment.</li>
+          <li><strong>Profile Menu:</strong> Settings, logout, preferences.</li>
+          <li><strong>Theme Switcher:</strong> Dark mode + multiple theme colors (already implemented).</li>
+        </ul>
+      </div>
+
+      <h3>Modern SaaS UX Enhancements</h3>
+      <div class="info-box">
+        <ul>
+          <li><strong>Command Palette:</strong> Ctrl+K quick navigation to any module.</li>
+          <li><strong>Filter Chips:</strong> Active filters displayed as removable chips.</li>
+          <li><strong>Bulk Actions:</strong> Multi-select tables for approvals, exports, and status updates.</li>
+          <li><strong>Side Panel Detail View:</strong> Quick view student/teacher details without leaving list page.</li>
+          <li><strong>Saved Views:</strong> Save filters like “Outstanding Fees > 5000” for accountants.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- DASHBOARDS -->
+    <section id="dashboards" class="page-break">
+      <h2>7. Role-Based Dashboard Design</h2>
+
+      <p>
+        Dashboards are the core daily entry point. Each role has a KPI-driven dashboard with quick actions and alerts.
+      </p>
+
+      <h3>Platform Admin Dashboard</h3>
+      <div class="card">
+        <p><strong>Widgets:</strong></p>
+        <ul>
+          <li>Total Schools Registered</li>
+          <li>Active Subscriptions</li>
+          <li>Expired / Suspended Schools</li>
+          <li>New School Requests</li>
+          <li>System Health Monitoring</li>
+          <li>Critical Activity Logs Alerts</li>
+        </ul>
+        <p><strong>Quick Actions:</strong> Approve School · Extend Subscription · View Audit Logs</p>
+      </div>
+
+      <h3>Principal Dashboard</h3>
+      <div class="card">
+        <p><strong>Widgets:</strong></p>
+        <ul>
+          <li>Total Students · Total Teachers · Total Parents</li>
+          <li>Attendance Today (%)</li>
+          <li>Fee Collection This Month</li>
+          <li>Upcoming Exams & Events</li>
+          <li>Pending Results Publishing</li>
+          <li>Performance Analytics Charts</li>
+        </ul>
+        <p><strong>Quick Actions:</strong> Add Student · Publish Results · Create Event · Send Notification</p>
+      </div>
+
+      <h3>Teacher Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>Today’s Timetable</li>
+          <li>Assigned Classes and Subjects</li>
+          <li>Pending Attendance Marking</li>
+          <li>Pending Marks Entry</li>
+          <li>Announcements</li>
+        </ul>
+      </div>
+
+      <h3>Class Teacher Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>Class Attendance Summary</li>
+          <li>Student Exceptions (Low Attendance)</li>
+          <li>Parent Requests / Messages</li>
+          <li>Upcoming Class Events</li>
+          <li>Top Performers & Low Performers</li>
+        </ul>
+      </div>
+
+      <h3>Accountant Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>Total Collected This Month</li>
+          <li>Total Outstanding</li>
+          <li>Due Date Alerts</li>
+          <li>Top Pending Students List</li>
+          <li>Fee Reminder Campaign Stats</li>
+        </ul>
+      </div>
+
+      <h3>Parent Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>Children Overview Cards</li>
+          <li>Attendance Percentage</li>
+          <li>Fee Outstanding Summary</li>
+          <li>Latest Exam Results</li>
+          <li>Upcoming Events</li>
+          <li>Notifications Feed</li>
+        </ul>
+      </div>
+
+      <h3>Student Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>Today’s Schedule</li>
+          <li>Upcoming Exams</li>
+          <li>Latest Results</li>
+          <li>Attendance Graph</li>
+          <li>School Announcements</li>
+        </ul>
+      </div>
+
+      <h3>Receptionist Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>New Admissions Queue</li>
+          <li>Parent Enquiries</li>
+          <li>Quick Student Lookup</li>
+          <li>Announcements</li>
+        </ul>
+      </div>
+
+      <h3>Librarian Dashboard</h3>
+      <div class="card">
+        <ul>
+          <li>Student Search</li>
+          <li>Class-wise Student Listing</li>
+          <li>Student Identity Verification Panel</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- MODULES -->
+    <section id="modules">
+      <h2>8. Module-by-Module Documentation (All 29 Modules)</h2>
+
+      <div class="warning-box">
+        <strong>Documentation Rule:</strong>
+        <p>
+          Each module is documented with purpose, workflows, data capture, dependencies, validations, permissions,
+          reports, notifications, and audit logging expectations.
+        </p>
+      </div>
+
+      <!-- MODULE TEMPLATE START -->
+      <h3>8.1 Academic Years</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Defines the academic year boundaries and ensures historical tracking across years.</p>
+
+        <p><strong>Key Screens:</strong></p>
+        <ul>
+          <li>Academic Year List</li>
+          <li>Create Academic Year</li>
+          <li>Academic Year Settings</li>
+        </ul>
+
+        <p><strong>Core Workflows:</strong></p>
+        <ol>
+          <li>Create Academic Year (e.g., 2025-2026)</li>
+          <li>Set Active Academic Year</li>
+          <li>Lock old academic year (read-only)</li>
+        </ol>
+
+        <p><strong>Data Captured:</strong> yearName, startDate, endDate, status (active/inactive/locked)</p>
+
+        <p><strong>Permissions:</strong></p>
+        <span class="tag">Principal</span>
+        <span class="tag">Vice Principal</span>
+
+        <p><strong>Validation Rules:</strong></p>
+        <ul>
+          <li>Only one academic year can be active at a time.</li>
+          <li>Start date must be earlier than end date.</li>
+        </ul>
+
+        <p><strong>Dependencies:</strong> Schools</p>
+        <p><strong>Audit Logging:</strong> Create / Update / Active year change must be logged.</p>
+      </div>
+
+      <h3>8.2 Activity Logs</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Provides complete audit history for compliance and debugging.</p>
+
+        <p><strong>Key Workflows:</strong></p>
+        <ul>
+          <li>View logs by module</li>
+          <li>Filter by date, user, action type</li>
+          <li>Export logs for compliance</li>
+        </ul>
+
+        <p><strong>Data Captured:</strong> userId, role, moduleName, actionType, timestamp, metadata</p>
+
+        <p><strong>Permissions:</strong></p>
+        <span class="tag tag-dark">Platform Admin</span>
+        <span class="tag">Principal</span>
+
+        <p><strong>Critical Logs:</strong></p>
+        <ul>
+          <li>Result publishing</li>
+          <li>Fee modification</li>
+          <li>User deactivation</li>
+          <li>Role permission changes</li>
+        </ul>
+      </div>
+
+      <h3>8.3 Attendance</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Records daily or period-wise attendance for students.</p>
+
+        <p><strong>Key Screens:</strong></p>
+        <ul>
+          <li>Mark Attendance</li>
+          <li>Attendance Reports</li>
+          <li>Student Attendance History</li>
+        </ul>
+
+        <p><strong>Core Workflow:</strong></p>
+        <ol>
+          <li>Select class + section</li>
+          <li>Select date and optionally period</li>
+          <li>Mark status (Present/Absent/Leave)</li>
+          <li>Save attendance and generate summary</li>
+        </ol>
+
+        <p><strong>Data Captured:</strong> studentId, classId, sectionId, date, periodId(optional), status, remarks</p>
+
+        <p><strong>Permissions:</strong></p>
+        <span class="tag">Teacher</span>
+        <span class="tag">Class Teacher</span>
+        <span class="tag">Principal</span>
+
+        <p><strong>Validation Rules:</strong></p>
+        <ul>
+          <li>Prevent duplicate attendance entry per student per date per period.</li>
+          <li>Attendance cannot be marked outside academic year boundaries.</li>
+        </ul>
+
+        <p><strong>Reports Generated:</strong></p>
+        <ul>
+          <li>Monthly attendance report</li>
+          <li>Low attendance warning list</li>
+        </ul>
+
+        <p><strong>Audit Logs:</strong> Attendance modifications after submission must be logged.</p>
+      </div>
+
+      <h3>8.4 Auth</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Handles secure authentication and session management.</p>
+
+        <p><strong>Workflows:</strong></p>
+        <ul>
+          <li>User login</li>
+          <li>JWT token issuance</li>
+          <li>Refresh token handling</li>
+          <li>Logout</li>
+        </ul>
+
+        <p><strong>Security Features:</strong></p>
+        <ul>
+          <li>JWT Access Tokens</li>
+          <li>Refresh Tokens (recommended rotation)</li>
+          <li>Role extraction from token</li>
+        </ul>
+
+        <p><strong>Audit Logs:</strong> Login attempts and failures should be tracked.</p>
+      </div>
+
+      <h3>8.5 Class Teacher Assignments</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Assign a teacher as the official class owner for monitoring and management.</p>
+
+        <p><strong>Workflows:</strong></p>
+        <ol>
+          <li>Select class + section</li>
+          <li>Select teacher</li>
+          <li>Assign as class teacher</li>
+          <li>Track assignment history</li>
+        </ol>
+
+        <p><strong>Validation:</strong> One class teacher per class per academic year.</p>
+        <p><strong>Dependencies:</strong> Teachers, Classes, Academic Year</p>
+      </div>
+
+      <h3>8.6 Classes</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Manage grade/class structure of the school.</p>
+
+        <p><strong>Key Features:</strong></p>
+        <ul>
+          <li>Create class</li>
+          <li>Assign teacher count and subject count summary</li>
+          <li>View students list per class</li>
+        </ul>
+
+        <p><strong>Dependencies:</strong> Academic Years</p>
+      </div>
+
+      <h3>8.7 Dashboard</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Role-based KPI and insights entry point.</p>
+
+        <p><strong>Key Features:</strong></p>
+        <ul>
+          <li>KPI cards</li>
+          <li>Charts and graphs</li>
+          <li>Quick actions</li>
+          <li>Activity feed</li>
+        </ul>
+      </div>
+
+      <h3>8.8 Enrollments</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Track student enrollment per academic year and maintain permanent enrollment history.</p>
+
+        <p><strong>Workflows:</strong></p>
+        <ul>
+          <li>Enroll student into class/section for a year</li>
+          <li>View enrollment history across years</li>
+          <li>Update enrollment status</li>
+        </ul>
+
+        <p><strong>Dependencies:</strong> Students, Academic Years, Classes</p>
+      </div>
+
+      <h3>8.9 Events</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Manage school calendar and scheduled activities.</p>
+
+        <p><strong>Workflows:</strong></p>
+        <ul>
+          <li>Create event</li>
+          <li>Attach details and optional documents</li>
+          <li>Publish to parents/students</li>
+        </ul>
+
+        <p><strong>Notifications:</strong> Events trigger announcements to selected audiences.</p>
+      </div>
+
+      <h3>8.10 Exams</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Manage exam schedules and exam structure.</p>
+
+        <p><strong>Workflows:</strong></p>
+        <ul>
+          <li>Create exam type (Unit Test / Midterm / Final)</li>
+          <li>Assign classes and subjects</li>
+          <li>Schedule exam dates</li>
+          <li>Publish schedule</li>
+        </ul>
+
+        <p><strong>Dependencies:</strong> Academic Years, Subjects</p>
+      </div>
+
+      <h3>8.11 Fees</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Full fee management lifecycle for collections and pending tracking.</p>
+
+        <p><strong>Core Workflows:</strong></p>
+        <ol>
+          <li>Define fee heads (Annual, Transport, Exam fees)</li>
+          <li>Assign fee structure to students or class</li>
+          <li>Record payments (cash/online)</li>
+          <li>Generate receipts</li>
+          <li>Track outstanding dues</li>
+          <li>Send reminders</li>
+        </ol>
+
+        <p><strong>Reports:</strong></p>
+        <ul>
+          <li>Monthly fee collection summary</li>
+          <li>Outstanding by class</li>
+          <li>Defaulter list</li>
+        </ul>
+      </div>
+
+      <h3>8.12 Notifications</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Unified communication engine.</p>
+        <p><strong>Features:</strong></p>
+        <ul>
+          <li>Broadcast announcements</li>
+          <li>Targeted notifications by class/section</li>
+          <li>Schedule delivery</li>
+          <li>Event-based reminders</li>
+        </ul>
+      </div>
+
+      <h3>8.13 Parents</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Parent profile management and parent portal linkage.</p>
+        <p><strong>Workflows:</strong></p>
+        <ul>
+          <li>Create parent account</li>
+          <li>Link parent with multiple children</li>
+          <li>Parent access to attendance/fees/results</li>
+        </ul>
+      </div>
+
+      <h3>8.14 Promotions</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Promote students to next class/year with historical retention.</p>
+        <p><strong>Workflow:</strong></p>
+        <ol>
+          <li>Select academic year</li>
+          <li>Select current class and target class</li>
+          <li>Promote all eligible students</li>
+          <li>Generate promotion history record</li>
+        </ol>
+      </div>
+
+      <h3>8.15 Reports</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Central reporting and analytics layer.</p>
+        <p><strong>Reports:</strong></p>
+        <ul>
+          <li>Attendance reports</li>
+          <li>Fee reports</li>
+          <li>Exam and result reports</li>
+          <li>Student performance reports</li>
+        </ul>
+      </div>
+
+      <h3>8.16 Results</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Marks entry, grading system, publishing results and report cards.</p>
+        <p><strong>Workflow:</strong></p>
+        <ol>
+          <li>Teacher enters marks</li>
+          <li>System validates max marks</li>
+          <li>Class teacher verification (optional)</li>
+          <li>Principal publishes results</li>
+        </ol>
+      </div>
+
+      <h3>8.17 Roles</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Role management for RBAC system.</p>
+        <p><strong>Features:</strong></p>
+        <ul>
+          <li>Create custom roles</li>
+          <li>Assign permissions</li>
+          <li>Role assignment to users</li>
+        </ul>
+      </div>
+
+      <h3>8.18 Schools</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> SaaS tenant onboarding module.</p>
+        <p><strong>Workflow:</strong></p>
+        <ul>
+          <li>Register school</li>
+          <li>Approve school</li>
+          <li>Create tenant DB automatically</li>
+          <li>Assign unique school code</li>
+        </ul>
+      </div>
+
+      <h3>8.19 Sections</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Manage class section structure (A/B/C).</p>
+        <p><strong>Dependencies:</strong> Classes</p>
+      </div>
+
+      <h3>8.20 Seed</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Initialize platform with base roles, permissions, default data.</p>
+      </div>
+
+      <h3>8.21 Settings</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Configure school-level operational preferences.</p>
+        <p><strong>Examples:</strong></p>
+        <ul>
+          <li>Attendance marking rules</li>
+          <li>Exam grading rules</li>
+          <li>Fee reminder settings</li>
+        </ul>
+      </div>
+
+      <h3>8.22 Students</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Complete student lifecycle management and portfolio.</p>
+        <p><strong>Key Features:</strong></p>
+        <ul>
+          <li>Admission registration</li>
+          <li>Student profile and identity</li>
+          <li>Student academic history</li>
+          <li>Attendance history</li>
+          <li>Result history</li>
+          <li>Fee history</li>
+        </ul>
+      </div>
+
+      <h3>8.23 Subjects</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Curriculum subject creation and class mapping.</p>
+      </div>
+
+      <h3>8.24 Subscriptions</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Subscription lifecycle management for SaaS platform.</p>
+      </div>
+
+      <h3>8.25 Teachers</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Teacher profile management and historical record.</p>
+      </div>
+
+      <h3>8.26 Timetable</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Weekly schedule planning for classes and teachers.</p>
+        <p><strong>Key UX Feature:</strong> Conflict detection (teacher overlap, subject duplication).</p>
+      </div>
+
+      <h3>8.27 Transfers</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Track student transfers across schools or branches.</p>
+      </div>
+
+      <h3>8.28 Transport</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Manage buses, routes, drivers, and tracking integration.</p>
+      </div>
+
+      <h3>8.29 Users</h3>
+      <div class="card">
+        <p><strong>Purpose:</strong> Manage user accounts and link them to roles and permissions.</p>
+      </div>
+    </section>
+
+    <!-- WIREFRAMES -->
+    <section id="wireframes" class="page-break">
+      <h2>9. Wireframes & UI Flow Specifications</h2>
+
+      <div class="info-box">
+        <strong>Wireframe Philosophy:</strong>
+        <p>
+          These wireframes follow enterprise SaaS UX patterns:
+          fast search, filter chips, bulk actions, side panel quick view, and scannable tables.
+        </p>
+      </div>
+
+      <h3>Students Module</h3>
+
+      <div class="wireframe">
+        <div class="wireframe-title">Student List Page</div>
+<pre>
+┌─────────────────────────────────────────────────────────────────────┐
+│ Students                               [Filter] [Sort] [Import] [➕] │
+├─────────────────────────────────────────────────────────────────────┤
+│ Search: [Search by name, ID, email...]  [Advanced Filter ▼]          │
+│ Active Filters: [Class: 10-A ✕] [Status: Active ✕]  [Clear All]      │
+├─────────────────────────────────────────────────────────────────────┤
+│ Showing 1-20 of 247 students                                         │
+│ ┌──────────────────────────────────────────────────────────────────┐ │
+│ │ ☑  Name          │ ID     │ Class   │ Status   │ Email           │ │
+│ ├──────────────────────────────────────────────────────────────────┤ │
+│ │ ☑  Raj Kumar     │ S-001  │ 10-A    │ Active   │ raj@email.com   │ │
+│ │ ☐  Priya Singh   │ S-002  │ 10-A    │ Active   │ priya@email.com │ │
+│ │ ☐  Amit Patel    │ S-003  │ 10-B    │ Active   │ amit@email.com  │ │
+│ │ (Click row → opens side panel profile)                            │ │
+│ └──────────────────────────────────────────────────────────────────┘ │
+│ Pagination: < 1 2 3 4 5 ... >   Rows per page: [20 ▼]                │
+├─────────────────────────────────────────────────────────────────────┤
+│ Bulk Actions: [Approve] [Reject] [Change Class] [Message] [Export]   │
+└─────────────────────────────────────────────────────────────────────┘
+</pre>
+      </div>
+
+      <div class="wireframe">
+        <div class="wireframe-title">Student Details Side Panel</div>
+<pre>
+┌──────────────────────────────────────────────┐
+│ Raj Kumar (S-001)                     [✕]    │
+├──────────────────────────────────────────────┤
+│ [Profile Photo]                              │
+│ Status: Active                               │
+│ Class: 10-A  | Section: A                    │
+│ DOB: 15-Jan-2009                             │
+│ Phone: +91-9876543210                        │
+│ Email: raj@email.com                         │
+│──────────────────────────────────────────────│
+│ QUICK ACTIONS                                │
+│ [Edit] [View Full Profile] [Attendance]      │
+│ [Grades] [Message Parent] [More ▼]           │
+└──────────────────────────────────────────────┘
+</pre>
+      </div>
+
+      <h3>Attendance Module</h3>
+      <div class="wireframe">
+        <div class="wireframe-title">Mark Attendance</div>
+<pre>
+┌─────────────────────────────────────────────────────────────────────┐
+│ Attendance                                    [Today] [Date ▼]       │
+├─────────────────────────────────────────────────────────────────────┤
+│ Class: [10-A ▼] Section: [A ▼] Period: [1 ▼] [Search Name...]        │
+│ Date: [12-Mar-2026]                                                 │
+├─────────────────────────────────────────────────────────────────────┤
+│ Roll │ Student Name        │ Present │ Absent │ Leave │ Remarks      │
+│  1   │ Raj Kumar           │   ✓     │        │       │              │
+│  2   │ Priya Singh         │         │   ✓    │       │ Fever        │
+│  3   │ Amit Patel          │   ✓     │        │       │              │
+├─────────────────────────────────────────────────────────────────────┤
+│ Summary: Present: 2 | Absent: 1 | Leave: 0                           │
+│ [Save Attendance]  [Save & Next Period]                              │
+└─────────────────────────────────────────────────────────────────────┘
+</pre>
+      </div>
+
+      <h3>Fees Module</h3>
+      <div class="wireframe">
+        <div class="wireframe-title">Fee Collection</div>
+<pre>
+┌─────────────────────────────────────────────────────────────────────┐
+│ Fee Collection                            [Export] [Send Reminder]  │
+├─────────────────────────────────────────────────────────────────────┤
+│ Class: [10-A ▼] Status: [Outstanding ▼] Search: [___________]        │
+├─────────────────────────────────────────────────────────────────────┤
+│ Student Name │ Total Fee │ Paid │ Outstanding │ Last Payment Date    │
+│ Raj Kumar    │ 45,000    │ 15k  │ 30,000      │ 01-Feb-2026          │
+│ Priya Singh  │ 45,000    │ 45k  │ 0           │ 20-Jan-2026          │
+│ Amit Patel   │ 45,000    │ 30k  │ 15,000      │ 10-Feb-2026          │
+├─────────────────────────────────────────────────────────────────────┤
+│ Selected Student Panel → [Record Payment] [Generate Receipt]         │
+└─────────────────────────────────────────────────────────────────────┘
+</pre>
+      </div>
+
+      <h3>Transport Module</h3>
+      <div class="wireframe">
+        <div class="wireframe-title">Live Bus Tracking</div>
+<pre>
+┌─────────────────────────────────────────────────────────────────────┐
+│ Live Tracking                 Showing: [All Routes ▼] Updated: 2:30pm │
+├─────────────────────────────────────────────────────────────────────┤
+│ [ MAP VIEW WITH BUS ICONS AND ROUTE LINES ]                          │
+│                                                                     │
+│ 🚌 Bus #101 Route A | Speed: 45km/h | ETA School: 8 min              │
+│ 🚌 Bus #102 Route B | Speed: 50km/h | ETA School: 12 min             │
+└─────────────────────────────────────────────────────────────────────┘
+</pre>
+      </div>
+
+      <div class="info-box">
+        <strong>UX Notes:</strong>
+        <ul>
+          <li>All lists must support Search + Filters + Sort + Export</li>
+          <li>Use Side Panel for quick preview instead of page navigation</li>
+          <li>Bulk actions appear only when rows are selected</li>
+          <li>Forms must be multi-step for long admissions data</li>
+          <li>Use skeleton loaders for tables and cards</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- DESIGN SYSTEM -->
+    <section id="design-system">
+      <h2>10. Design System & UI Style Guide</h2>
+
+      <h3>Typography Scale</h3>
+      <div class="card">
+        <ul>
+          <li>H1: 42px (Landing / Header)</li>
+          <li>H2: 26px (Section Titles)</li>
+          <li>H3: 18px (Subsection Titles)</li>
+          <li>Body: 14px</li>
+          <li>Small text: 12px</li>
+        </ul>
+      </div>
+
+      <h3>Spacing & Layout Rules</h3>
+      <div class="card">
+        <ul>
+          <li>8pt spacing grid system</li>
+          <li>Page padding: 32px–50px</li>
+          <li>Card padding: 16px–24px</li>
+          <li>Table row height: minimum 48px</li>
+        </ul>
+      </div>
+
+      <h3>Tables & Lists</h3>
+      <div class="card">
+        <ul>
+          <li>Sticky table headers</li>
+          <li>Row hover highlight</li>
+          <li>Bulk select checkbox in first column</li>
+          <li>Pagination mandatory for performance</li>
+        </ul>
+      </div>
+
+      <h3>Forms</h3>
+      <div class="card">
+        <ul>
+          <li>Multi-step forms for admissions and teacher profiles</li>
+          <li>Inline validation messages</li>
+          <li>Auto-save draft option (recommended)</li>
+          <li>Primary CTA aligned bottom-right</li>
+        </ul>
+      </div>
+
+      <h3>Animations & Microinteractions</h3>
+      <div class="card">
+        <ul>
+          <li>Card hover lift (150ms)</li>
+          <li>Button press scale effect</li>
+          <li>Slide-in side panels</li>
+          <li>Loading skeleton shimmer effect</li>
+        </ul>
+      </div>
+
+      <h3>Dark Mode & Theme Switching</h3>
+      <div class="success-box">
+        <p>
+          The platform already supports <strong>Dark Theme</strong> and <strong>multiple theme color options</strong>.
+          The design system must ensure contrast ratios remain accessible in both light and dark modes.
+        </p>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE -->
+    <section id="architecture" class="page-break">
+      <h2>11. Technical Architecture</h2>
+
+      <h3>High-Level Architecture Diagram</h3>
+      <div class="wireframe">
+<pre>
+Browser (Angular SPA)
+     |
+     | HTTPS REST API Requests (JWT Token)
+     v
+NestJS Backend (API Gateway Layer)
+     |
+     | Tenant Resolver (SchoolCode → Tenant DB)
+     v
+MongoDB Tenant Database (Database-per-School)
+     |
+     +-- Students
+     +-- Teachers
+     +-- Parents
+     +-- Attendance
+     +-- Fees
+     +-- Exams
+     +-- Results
+     +-- Timetable
+     +-- Transport
+     +-- Events
+     +-- Activity Logs
+</pre>
+      </div>
+
+      <h3>NestJS Module Architecture</h3>
+      <div class="card">
+        <p>
+          The backend is structured into modular NestJS components. Each module owns its controller, service,
+          DTO validation, schema, and guards.
+        </p>
+
+        <p><strong>Core Architectural Approach:</strong></p>
+        <ul>
+          <li>Controllers handle request routing</li>
+          <li>Services implement business logic</li>
+          <li>Guards enforce JWT + RBAC permission checks</li>
+          <li>Interceptors handle tenant resolution and response formatting</li>
+        </ul>
+      </div>
+
+      <h3>Frontend Angular Architecture</h3>
+      <div class="card">
+        <ul>
+          <li>Module-based Angular routing</li>
+          <li>Role-based route guards</li>
+          <li>Reusable UI components: tables, cards, filter drawers, side panels</li>
+          <li>Shared services for API communication and token refresh</li>
+        </ul>
+      </div>
+
+      <h3>Audit Logging System</h3>
+      <div class="info-box">
+        <p>
+          Every sensitive operation (fee updates, result publishing, role permission changes, student transfers)
+          should trigger an entry in the <strong>Activity Logs</strong> module.
+        </p>
+      </div>
+    </section>
+
+    <!-- MULTITENANCY -->
+    <section id="multitenancy">
+      <h2>12. Multi-Tenancy Strategy (Database-per-School)</h2>
+
+      <div class="card">
+        <p><strong>Tenant Isolation Model:</strong> Database per school</p>
+        <p>
+          Each school operates in its own MongoDB database. The platform database stores tenant identity and subscription details.
+        </p>
+      </div>
+
+      <h3>Platform DB vs Tenant DB</h3>
+      <table>
+        <tr>
+          <th>Database Type</th>
+          <th>Contains</th>
+          <th>Why</th>
+        </tr>
+        <tr>
+          <td><strong>Platform Database</strong></td>
+          <td>Schools, Subscriptions, Platform Users, Roles</td>
+          <td>Central SaaS control plane</td>
+        </tr>
+        <tr>
+          <td><strong>Tenant Database</strong></td>
+          <td>Students, Attendance, Fees, Exams, Results, Timetable, Events</td>
+          <td>Strict isolation per school</td>
+        </tr>
+      </table>
+
+      <h3>Tenant Resolution Logic</h3>
+      <div class="wireframe">
+<pre>
+Request → JWT Token → Extract schoolCode
+schoolCode → Resolve Tenant DB Connection
+Execute query on tenant DB
+Return response
+</pre>
+      </div>
+
+      <div class="success-box">
+        <strong>Benefits of Database-per-School:</strong>
+        <ul>
+          <li>Maximum security and privacy</li>
+          <li>Simple backup and restore per school</li>
+          <li>Easy migration or export for individual school</li>
+          <li>No risk of cross-tenant leakage due to query mistakes</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- DATABASE -->
+    <section id="database" class="page-break">
+      <h2>13. Database Design & Entity Relationships</h2>
+
+      <h3>Core Entities</h3>
+      <div class="card">
+        <p><strong>Platform DB Entities:</strong></p>
+        <span class="tag tag-purple">Schools</span>
+        <span class="tag tag-purple">Subscriptions</span>
+        <span class="tag tag-purple">Roles</span>
+        <span class="tag tag-purple">Users</span>
+
+        <p style="margin-top: 14px;"><strong>Tenant DB Entities:</strong></p>
+        <span class="tag">AcademicYears</span>
+        <span class="tag">Classes</span>
+        <span class="tag">Sections</span>
+        <span class="tag">Subjects</span>
+        <span class="tag">Students</span>
+        <span class="tag">Parents</span>
+        <span class="tag">Teachers</span>
+        <span class="tag">Enrollments</span>
+        <span class="tag">Attendance</span>
+        <span class="tag">Fees</span>
+        <span class="tag">Exams</span>
+        <span class="tag">Results</span>
+        <span class="tag">Timetable</span>
+        <span class="tag">Transport</span>
+        <span class="tag">Events</span>
+        <span class="tag">Notifications</span>
+        <span class="tag">ActivityLogs</span>
+      </div>
+
+      <h3>Relationship Overview (Simplified)</h3>
+      <div class="wireframe">
+<pre>
+AcademicYear
+   ├── Classes
+   │     ├── Sections
+   │     │     └── Enrollments
+   │     │           └── Students
+   │     │                 ├── Parents
+   │     │                 ├── Attendance
+   │     │                 ├── Fees
+   │     │                 └── Results
+   │     └── Subjects
+   │           └── Teachers
+   ├── Timetable
+   ├── Exams
+   │     └── Results
+   └── Events → Notifications
+</pre>
+      </div>
+
+      <h3>Indexing Recommendations</h3>
+      <div class="card">
+        <ul>
+          <li>Index <code>studentId</code> for attendance, fees, results queries</li>
+          <li>Index <code>classId</code> + <code>sectionId</code> for class-wise listing</li>
+          <li>Index <code>academicYearId</code> for year-based filtering</li>
+          <li>Compound index: <code>(studentId + date + period)</code> for attendance uniqueness</li>
+          <li>Compound index: <code>(examId + classId + subjectId)</code> for results entry</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- AUTH -->
+    <section id="auth">
+      <h2>14. Authentication & Authorization</h2>
+
+      <h3>Authentication Model</h3>
+      <div class="card">
+        <ul>
+          <li>JWT Access Token</li>
+          <li>JWT Refresh Token (recommended)</li>
+          <li>Token includes: userId, role, schoolCode, permissions</li>
+        </ul>
+      </div>
+
+      <h3>Authorization Model (RBAC + Permissions)</h3>
+      <div class="info-box">
+        <p>
+          Roles define the user category, but permissions define what actions are allowed inside modules.
+          This ensures maximum flexibility for school-specific custom access.
+        </p>
+      </div>
+
+      <h3>Permissions Matrix (Example)</h3>
+      <table>
+        <tr>
+          <th>Role</th>
+          <th>Students</th>
+          <th>Fees</th>
+          <th>Attendance</th>
+          <th>Results</th>
+          <th>Reports</th>
+          <th>Settings</th>
+        </tr>
+        <tr>
+          <td><strong>Platform Admin</strong></td>
+          <td>View</td>
+          <td>View</td>
+          <td>View</td>
+          <td>View</td>
+          <td>View</td>
+          <td>Full</td>
+        </tr>
+        <tr>
+          <td><strong>Principal</strong></td>
+          <td>Full</td>
+          <td>View</td>
+          <td>Full</td>
+          <td>Publish</td>
+          <td>Full</td>
+          <td>Full</td>
+        </tr>
+        <tr>
+          <td><strong>Teacher</strong></td>
+          <td>View</td>
+          <td>No</td>
+          <td>Mark</td>
+          <td>Enter</td>
+          <td>View</td>
+          <td>No</td>
+        </tr>
+        <tr>
+          <td><strong>Accountant</strong></td>
+          <td>View</td>
+          <td>Full</td>
+          <td>No</td>
+          <td>No</td>
+          <td>Export</td>
+          <td>No</td>
+        </tr>
+      </table>
+    </section>
+
+    <!-- API -->
+    <section id="api" class="page-break">
+      <h2>15. API Documentation Overview</h2>
+
+      <h3>API Versioning</h3>
+      <div class="card">
+        <p>
+          Recommended standard: <code>/api/v1/</code> for all endpoints.
+        </p>
+      </div>
+
+      <h3>Standard Response Format</h3>
+      <div class="wireframe">
+<pre>
+{
+  "success": true,
+  "message": "Student created successfully",
+  "data": {
+    ...
+  }
+}
+</pre>
+      </div>
+
+      <h3>Error Response Format</h3>
+      <div class="wireframe">
+<pre>
+{
+  "success": false,
+  "message": "Validation failed",
+  "errors": [
+    {
+      "field": "email",
+      "error": "Invalid email format"
+    }
+  ]
+}
+</pre>
+      </div>
+
+      <h3>Sample API Groups</h3>
+      <table>
+        <tr>
+          <th>Module</th>
+          <th>Example Endpoints</th>
+        </tr>
+        <tr>
+          <td><strong>Students</strong></td>
+          <td>/students (GET/POST), /students/:id (GET/PUT/DELETE)</td>
+        </tr>
+        <tr>
+          <td><strong>Attendance</strong></td>
+          <td>/attendance/mark, /attendance/report</td>
+        </tr>
+        <tr>
+          <td><strong>Fees</strong></td>
+          <td>/fees/structure, /fees/payment, /fees/receipt</td>
+        </tr>
+        <tr>
+          <td><strong>Results</strong></td>
+          <td>/results/entry, /results/publish</td>
+        </tr>
+      </table>
+    </section>
+
+    <!-- SECURITY -->
+    <section id="security">
+      <h2>16. Security & Compliance</h2>
+
+      <div class="card">
+        <ul>
+          <li><strong>Tenant Isolation:</strong> Database-per-school eliminates cross-tenant access risk.</li>
+          <li><strong>Password Hashing:</strong> bcrypt-based hashing recommended.</li>
+          <li><strong>Audit Logging:</strong> activity logs for sensitive operations.</li>
+          <li><strong>Rate Limiting:</strong> prevent brute-force login attempts.</li>
+          <li><strong>Secure Headers:</strong> CORS, CSP, and security headers recommended.</li>
+          <li><strong>Input Validation:</strong> DTO validation in NestJS prevents injection attacks.</li>
+        </ul>
+      </div>
+
+      <div class="warning-box">
+        <strong>GDPR/Privacy Readiness:</strong>
+        <p>
+          Student data is sensitive. Export control, audit logs, and controlled access must be maintained.
+        </p>
+      </div>
+    </section>
+
+    <!-- PERFORMANCE -->
+    <section id="performance">
+      <h2>17. Performance & Scalability Plan</h2>
+
+      <div class="card">
+        <ul>
+          <li>Use pagination for student lists, attendance lists, fee records</li>
+          <li>Index frequently queried fields</li>
+          <li>Cache dashboards for 30–60 seconds</li>
+          <li>Optimize report generation via aggregation pipelines</li>
+          <li>Use background jobs for heavy exports and notification dispatch</li>
+        </ul>
+      </div>
+
+      <div class="info-box">
+        <strong>Future Scaling Option:</strong>
+        <p>
+          If growth increases, convert notifications, reporting, and transport tracking into separate microservices.
+        </p>
+      </div>
+    </section>
+
+    <!-- ROADMAP -->
+    <section id="roadmap" class="page-break">
+      <h2>18. Product Roadmap</h2>
+
+      <h3>Phase 1 (Current Release - Stable ERP)</h3>
+      <div class="success-box">
+        <ul>
+          <li>Academic year management</li>
+          <li>Students, parents, teachers lifecycle</li>
+          <li>Attendance, timetable</li>
+          <li>Exams and results</li>
+          <li>Fees management</li>
+          <li>Transport module</li>
+          <li>Events and notifications</li>
+          <li>Reports and analytics</li>
+          <li>RBAC + permissions</li>
+          <li>Multi-tenant SaaS isolation</li>
+        </ul>
+      </div>
+
+      <h3>Phase 2 (Growth Features)</h3>
+      <div class="card">
+        <ul>
+          <li>Payment gateway integration</li>
+          <li>SMS/WhatsApp integration</li>
+          <li>Mobile apps for Parent + Student</li>
+          <li>Teacher homework/assignment management</li>
+        </ul>
+      </div>
+
+      <h3>Phase 3 (AI & Smart Automation)</h3>
+      <div class="card">
+        <ul>
+          <li>AI-based attendance prediction and risk alerts</li>
+          <li>Smart fee reminder automation</li>
+          <li>AI-based timetable conflict optimization</li>
+          <li>Student performance trend predictions</li>
+        </ul>
+      </div>
+
+      <h3>Phase 4 (Global Expansion)</h3>
+      <div class="card">
+        <ul>
+          <li>Multi-country grading system support</li>
+          <li>Multi-language UI support</li>
+          <li>Compliance-ready exports and government reporting templates</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ADVANTAGE -->
+    <section id="advantage">
+      <h2>19. Competitive Advantage</h2>
+
+      <div class="card">
+        <h4>Why This System Wins</h4>
+        <ul>
+          <li><strong>True SaaS Tenant Isolation:</strong> Database-per-school ensures trust.</li>
+          <li><strong>Enterprise Role Clarity:</strong> RBAC + permissions model prevents misuse.</li>
+          <li><strong>Complete School Lifecycle:</strong> covers academics, finance, operations, communication.</li>
+          <li><strong>Future-proof Design:</strong> scalable backend modular structure.</li>
+          <li><strong>Modern UX Ready:</strong> dashboards, side panels, bulk actions, filter chips.</li>
+        </ul>
+      </div>
+
+      <div class="info-box">
+        <strong>Strategic Positioning:</strong>
+        <p>
+          This product is positioned not as “software”, but as a long-term digital operating system that schools can grow with.
+        </p>
+      </div>
+    </section>
+
+    <!-- FINAL SUMMARY -->
+    <section id="summary">
+      <h2>20. Final Summary & Adoption Pitch</h2>
+
+      <div class="success-box">
+        <p>
+          The <strong>School Management System</strong> is a full-featured multi-tenant ERP platform built for long-term
+          operational excellence. It enables schools to operate with transparency, speed, and digital clarity.
+        </p>
+      </div>
+
+      <h3>Why Schools Should Adopt This Platform</h3>
+      <div class="card">
+        <ul>
+          <li>Centralized student and staff history</li>
+          <li>Transparent attendance and academic reporting</li>
+          <li>Improved fee tracking and reduced financial leakage</li>
+          <li>Reduced administrative burden</li>
+          <li>Parent engagement and trust through communication</li>
+          <li>Secure and scalable SaaS architecture</li>
+        </ul>
+      </div>
+
+      <h3>Implementation Timeline Estimate</h3>
+      <div class="card">
+        <ul>
+          <li><strong>Day 1:</strong> School profile + academic year + class setup</li>
+          <li><strong>Day 2:</strong> Teacher setup + subject mapping + timetable</li>
+          <li><strong>Day 3:</strong> Student admission + parent linking</li>
+          <li><strong>Day 4:</strong> Fees + attendance + exams setup</li>
+          <li><strong>Day 5:</strong> Go Live + reporting + notifications</li>
+        </ul>
+      </div>
+
+      <div class="warning-box">
+        <strong>Final Note:</strong>
+        <p>
+          This documentation is structured as a startup-grade product specification and technical blueprint.
+          It can be directly used for investor presentations, enterprise client onboarding, and developer implementation guidance.
+        </p>
+      </div>
+    </section>
+
+  </div>
+</body>
+</html>

@@ -38,7 +38,11 @@ export class AcademicYearsService {
    * Get the appropriate model based on tenant context
    */
   private async getModel(context?: TenantContext): Promise<Model<AcademicYearDocument>> {
-    if (context?.isTenantUser && context?.schoolCode) {
+    if (context?.isTenantUser) {
+      if (!context.schoolCode) {
+        throw new BadRequestException('School context is required');
+      }
+
       return this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(
         context.schoolCode,
         'AcademicYear',
@@ -51,12 +55,18 @@ export class AcademicYearsService {
     createAcademicYearDto: CreateAcademicYearDto,
     context?: TenantContext,
   ): Promise<AcademicYear> {
+    this.validateDateRange(
+      createAcademicYearDto.startDate,
+      createAcademicYearDto.endDate,
+    );
     const model = await this.getModel(context);
-    
+
     // For tenant users, school is derived from context
-    const schoolId = createAcademicYearDto.school || context?.schoolId;
-    
-    if (!schoolId && !context?.isTenantUser) {
+    const schoolId = context?.isTenantUser
+      ? context.schoolId
+      : createAcademicYearDto.school || context?.schoolId;
+
+    if (!schoolId) {
       throw new BadRequestException('School ID is required');
     }
 
@@ -99,9 +109,62 @@ export class AcademicYearsService {
     return academicYear.save();
   }
 
+  async quickCreate(name: string, context?: TenantContext): Promise<AcademicYear> {
+    const normalizedName = name.trim();
+    const yearMatch = normalizedName.match(/^(\d{4})\s*[-/]\s*(\d{2}|\d{4})$/);
+    if (!yearMatch) {
+      throw new BadRequestException('Enter the year as YYYY-YY or YYYY-YYYY');
+    }
+
+    const startYear = Number(yearMatch[1]);
+    let endYear = Number(yearMatch[2]);
+    if (yearMatch[2].length === 2) {
+      endYear += Math.floor(startYear / 100) * 100;
+      if (endYear < startYear) endYear += 100;
+    }
+    if (endYear !== startYear + 1) {
+      throw new BadRequestException('An academic year must cover two consecutive calendar years');
+    }
+
+    const model = await this.getModel(context);
+    const nameFilter: any = { name: normalizedName };
+    if (!context?.isTenantUser && context?.schoolId) {
+      nameFilter.school = context.schoolId;
+    }
+    const existing = await model.findOne(nameFilter).exec();
+    if (existing) return existing;
+
+    const referenceFilter: any = { isCurrent: true };
+    if (!context?.isTenantUser && context?.schoolId) {
+      referenceFilter.school = context.schoolId;
+    }
+    const reference =
+      (await model.findOne(referenceFilter).exec()) ||
+      (await model.findOne(
+        !context?.isTenantUser && context?.schoolId
+          ? { school: context.schoolId }
+          : {},
+      ).sort({ startDate: -1 }).exec());
+
+    const startDate = reference
+      ? this.dateWithYear(startYear, reference.startDate)
+      : new Date(Date.UTC(startYear, 0, 1));
+    const endDate = reference
+      ? this.dateWithYear(endYear, reference.endDate)
+      : new Date(Date.UTC(endYear, 0, 1));
+    return this.create(
+      {
+        name: normalizedName,
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      },
+      context,
+    );
+  }
+
   async findAll(query?: any, context?: TenantContext) {
     const model = await this.getModel(context);
-    const { page = 1, limit = 10, schoolId, isCurrent, isActive } = query || {};
+    const { page = 1, limit = 100, schoolId, isCurrent, isActive } = query || {};
 
     const filter: any = {};
 
@@ -322,6 +385,11 @@ export class AcademicYearsService {
       throw new NotFoundException('Academic year not found');
     }
 
+    this.validateDateRange(
+      updateAcademicYearDto.startDate ?? academicYear.startDate,
+      updateAcademicYearDto.endDate ?? academicYear.endDate,
+    );
+
     if (updateAcademicYearDto.name) {
       const filter: any = {
         name: updateAcademicYearDto.name,
@@ -358,6 +426,27 @@ export class AcademicYearsService {
     if (!result) {
       throw new NotFoundException('Academic year not found');
     }
+  }
+
+  private validateDateRange(startDate: string | Date, endDate: string | Date): void {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('Start date and end date must be valid dates');
+    }
+
+    if (start >= end) {
+      throw new BadRequestException('End date must be after start date');
+    }
+  }
+
+  private dateWithYear(year: number, referenceDate: Date): Date {
+    const reference = new Date(referenceDate);
+    const month = reference.getUTCMonth();
+    const day = reference.getUTCDate();
+    const lastDayOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, month, Math.min(day, lastDayOfMonth)));
   }
 
   async setCurrentYear(

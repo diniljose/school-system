@@ -8,6 +8,7 @@ import {
   Query,
   Delete,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -31,6 +32,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { UserRole } from '../../common/enums/roles.enum';
 
 @ApiTags('Fees')
 @ApiBearerAuth()
@@ -103,11 +105,26 @@ export class FeesController {
   @ApiQuery({ name: 'year', required: false, type: Number })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({
+    name: 'schoolCode',
+    required: false,
+    description: 'Required for platform admins to select a school tenant',
+  })
   @ApiResponse({ status: 200, description: 'Fees retrieved successfully' })
   async findAll(
-    @CurrentUser('schoolCode') schoolCode: string,
+    @CurrentUser('role') role: UserRole,
+    @CurrentUser('schoolCode') userSchoolCode: string | null,
     @Query() query: QueryFeeDto,
   ) {
+    const schoolCode =
+      role === UserRole.PLATFORM_ADMIN ? query.schoolCode : userSchoolCode;
+
+    if (!schoolCode) {
+      throw new BadRequestException(
+        'A school context is required to retrieve fees. Platform admins must provide schoolCode.',
+      );
+    }
+
     return this.feesService.findAll(schoolCode, query);
   }
 
