@@ -61,3 +61,4 @@ export class Result {
 export const ResultSchema = SchemaFactory.createForClass(Result);
 
 ResultSchema.index({ school: 1, exam: 1, student: 1 }, { unique: true });
+ResultSchema.index({ school: 1, student: 1, academicYear: 1 });

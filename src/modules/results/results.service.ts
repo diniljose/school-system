@@ -24,6 +24,8 @@ import {
 import { CreateResultDto } from './dto/create-result.dto';
 import { UpdateResultDto } from './dto/update-result.dto';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { forecastStudentPerformance } from './student-performance-forecast';
+import { analyzeStudentPerformance } from './student-performance-analysis.service';
 
 export interface TenantContext {
   schoolId?: string;
@@ -654,6 +656,10 @@ export class ResultsService {
       .exec();
 
     if (results.length === 0) {
+      const performanceInsights = await analyzeStudentPerformance({
+        examResults: [],
+        passThreshold: 40,
+      });
       return {
         results: [],
         statistics: null,
@@ -956,6 +962,9 @@ export class ResultsService {
       currentClass: new Types.ObjectId(classId),
       status: { $in: ['active', 'enrolled'] },
     };
+    if (!context?.isTenantUser) {
+      studentFilter.school = new Types.ObjectId(schoolId);
+    }
     if (section && section !== 'all') {
       studentFilter.currentSection = section;
     }
@@ -1189,8 +1198,13 @@ export class ResultsService {
     const studentModel = await this.getStudentModel(context);
     const subjectModel = await this.getSubjectModel(context);
 
+    const studentFilter: any = { _id: new Types.ObjectId(studentId) };
+    if (!context?.isTenantUser && context?.schoolId) {
+      studentFilter.school = new Types.ObjectId(context.schoolId);
+    }
+
     const student = await studentModel
-      .findById(studentId)
+      .findOne(studentFilter)
       .select('firstName lastName admissionNumber rollNumber currentClass currentSection photo')
       .exec();
 
@@ -1202,6 +1216,10 @@ export class ResultsService {
       student: new Types.ObjectId(studentId),
     };
 
+    if (context?.schoolId) {
+      filter.school = new Types.ObjectId(context.schoolId);
+    }
+
     if (academicYearId) {
       filter.academicYear = new Types.ObjectId(academicYearId);
     }
@@ -1210,10 +1228,21 @@ export class ResultsService {
       .find(filter)
       .populate('exam', 'name examType startDate endDate')
       .populate('academicYear', 'name')
-      .sort({ 'exam.startDate': 1 })
+      .sort({ createdAt: 1 })
       .exec();
 
+    const getExamTimestamp = (result: ResultDocument): number => {
+      const examDate = (result.exam as any)?.startDate;
+      const timestamp = examDate ? new Date(examDate).getTime() : 0;
+      return Number.isFinite(timestamp) ? timestamp : 0;
+    };
+    results.sort((first, second) => getExamTimestamp(first) - getExamTimestamp(second));
+
     if (results.length === 0) {
+      const performanceInsights = await analyzeStudentPerformance({
+        examResults: [],
+        passThreshold: 40,
+      });
       return {
         student,
         summary: {
@@ -1224,11 +1253,19 @@ export class ResultsService {
           passedExams: 0,
           failedExams: 0,
           passRate: 0,
+          overallTrend: 'insufficient-data',
         },
         examResults: [],
         subjectAnalysis: [],
         performanceTrend: [],
         examComparisons: [],
+        performanceForecast: forecastStudentPerformance([]),
+        explorationProfile: {
+          subjectsToExplore: [],
+          note: "Exam marks alone cannot determine career suitability. Use subject strengths as conversation starters alongside the student's interests, goals, and feedback.",
+        },
+        performanceInsights,
+        recommendations: [],
       };
     }
 
@@ -1258,7 +1295,14 @@ export class ResultsService {
     const passPercentage = settings?.examSettings?.passPercentage || 40;
 
     // Calculate summary statistics
-    const percentages = results.map((r) => r.percentage);
+    const percentages = results.map((result) =>
+      Number.isFinite(result.percentage)
+        ? result.percentage
+        : result.totalMarks > 0
+          ? (result.obtainedMarks / result.totalMarks) * 100
+          : 0,
+    );
+    const performanceForecast = forecastStudentPerformance(percentages);
     const passedExams = results.filter((r) =>
       r.subjects.every((s) => s.isPassed !== false),
     ).length;
@@ -1273,10 +1317,11 @@ export class ResultsService {
       passedExams,
       failedExams: results.length - passedExams,
       passRate: Math.round((passedExams / results.length) * 10000) / 100,
+      overallTrend: performanceForecast.trend,
     };
 
     // Build exam results with detailed info
-    const examResults = results.map((r) => ({
+    const examResults = results.map((r, index) => ({
       examId: (r.exam as any)?._id,
       examName: (r.exam as any)?.name,
       examType: (r.exam as any)?.examType,
@@ -1284,10 +1329,11 @@ export class ResultsService {
       academicYear: (r.academicYear as any)?.name,
       totalMarks: r.totalMarks,
       obtainedMarks: r.obtainedMarks,
-      percentage: r.percentage,
+      percentage: Math.round(percentages[index] * 100) / 100,
       grade: r.grade,
       rank: r.rank,
       isPublished: r.isPublished,
+      isPassed: r.subjects.every((subject) => subject.isPassed !== false),
       subjects: r.subjects.map((s) => {
         const subInfo = subjectNameMap.get(s.subject.toString());
         return {
@@ -1302,6 +1348,10 @@ export class ResultsService {
         };
       }),
     }));
+    const performanceInsights = await analyzeStudentPerformance({
+      examResults,
+      passThreshold: passPercentage,
+    });
 
     // Subject-wise analysis across all exams
     const subjectStats: Record<string, any> = {};
@@ -1379,6 +1429,9 @@ export class ResultsService {
         trend,
         trendPercentage: Math.round(trendPercentage * 100) / 100,
         history: stat.history,
+        forecast: forecastStudentPerformance(
+          stat.history.map((entry: { percentage: number }) => entry.percentage),
+        ),
       };
     });
 
@@ -1441,6 +1494,39 @@ export class ResultsService {
       });
     }
 
+    const focusSubjects = subjectAnalysis
+      .filter((subject) => subject.averagePercentage < passPercentage)
+      .sort((first, second) => first.averagePercentage - second.averagePercentage)
+      .slice(0, 3);
+    const recommendations = focusSubjects.map(
+      (subject) =>
+        `Review recent topics and agree on one manageable practice goal for ${subject.subjectName}.`,
+    );
+    const decliningSubjects = subjectAnalysis
+      .filter((subject) => subject.trend === 'declining')
+      .slice(0, 3);
+    for (const subject of decliningSubjects) {
+      recommendations.push(
+        `Check in about recent topics in ${subject.subjectName} and identify where support would help.`,
+      );
+    }
+    if (recommendations.length === 0 && performanceForecast.trend === 'improving') {
+      recommendations.push(
+        'Review which study approaches are working and help the student continue the ones they find useful.',
+      );
+    }
+
+    const subjectsToExplore = subjectAnalysis
+      .filter((subject) => subject.examCount >= 3)
+      .sort((first, second) => second.averagePercentage - first.averagePercentage)
+      .slice(0, 3)
+      .map((subject) => ({
+        subjectId: subject.subjectId,
+        subjectName: subject.subjectName,
+        averagePercentage: subject.averagePercentage,
+        examsUsed: subject.examCount,
+      }));
+
     return {
       student,
       summary,
@@ -1449,6 +1535,13 @@ export class ResultsService {
       performanceTrend,
       examComparisons,
       passThreshold: passPercentage,
+      performanceForecast,
+      performanceInsights,
+      explorationProfile: {
+        subjectsToExplore,
+        note: "Exam marks alone cannot determine career suitability. Use subject strengths as conversation starters alongside the student's interests, goals, and feedback.",
+      },
+      recommendations,
     };
   }
 

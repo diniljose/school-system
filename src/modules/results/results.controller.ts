@@ -341,6 +341,7 @@ export class ResultsController {
     @Req() req?: Request,
   ) {
     const context = {
+      schoolId: (req as any)?.user?.school,
       schoolCode: (req as any)?.user?.schoolCode,
       isTenantUser: (req as any)?.user?.isTenantUser,
     };

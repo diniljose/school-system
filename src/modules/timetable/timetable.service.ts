@@ -38,6 +38,7 @@ export interface TenantContext {
 }
 
 interface TeacherConflictPeriod {
+  periodNumber: number;
   day: string;
   teacher?: string | Types.ObjectId;
   startTime: string;
@@ -452,32 +453,64 @@ export class TimetableService {
         allowTeacherConflicts = false,
         ...timetableUpdateInput
       } = updateTimetableDto;
-      const scheduleChanged =
-        updateTimetableDto.schedule !== undefined ||
-        updateTimetableDto.academicYear !== undefined ||
-        updateTimetableDto.isActive === true;
       const willBeActive = updateTimetableDto.isActive ?? timetable.isActive;
-      if (scheduleChanged && willBeActive && !allowTeacherConflicts) {
-        const schedule = (updateTimetableDto.schedule || timetable.schedule).map(
-          (period) => ({
-            day: period.day,
-            teacher: period.teacher?.toString(),
-            startTime: period.startTime,
-            endTime: period.endTime,
-          }),
-        );
-        const conflicts = await this.findTeacherScheduleConflicts(
-          schedule,
-          updateTimetableDto.academicYear || timetable.academicYear.toString(),
-          schoolId,
-          context,
-          id,
-        );
-        if (conflicts.length > 0) {
-          throw new ConflictException({
-            message: 'Teacher schedule conflicts detected',
-            conflicts,
-          });
+      const academicYearChanged =
+        updateTimetableDto.academicYear !== undefined &&
+        updateTimetableDto.academicYear.toString() !==
+          timetable.academicYear.toString();
+      const isBeingActivated =
+        updateTimetableDto.isActive === true && !timetable.isActive;
+      if (
+        willBeActive &&
+        !allowTeacherConflicts &&
+        (updateTimetableDto.schedule !== undefined ||
+          academicYearChanged ||
+          isBeingActivated)
+      ) {
+        const fullSchedule: TeacherConflictPeriod[] = (
+          updateTimetableDto.schedule || timetable.schedule
+        ).map((period) => ({
+          periodNumber: period.periodNumber,
+          day: period.day,
+          teacher: period.teacher?.toString(),
+          startTime: period.startTime,
+          endTime: period.endTime,
+        }));
+        const checkAllPeriods =
+          !updateTimetableDto.schedule ||
+          academicYearChanged ||
+          isBeingActivated;
+        const scheduleToCheck = checkAllPeriods
+          ? fullSchedule
+          : fullSchedule.filter((candidate) => {
+              const previousPeriod = timetable.schedule.find(
+                (period) =>
+                  period.day === candidate.day &&
+                  period.periodNumber === candidate.periodNumber,
+              );
+              return (
+                !previousPeriod ||
+                previousPeriod.teacher?.toString() !==
+                  candidate.teacher?.toString() ||
+                previousPeriod.startTime !== candidate.startTime ||
+                previousPeriod.endTime !== candidate.endTime
+              );
+            });
+
+        if (scheduleToCheck.length > 0) {
+          const conflicts = await this.findTeacherScheduleConflicts(
+            scheduleToCheck,
+            updateTimetableDto.academicYear || timetable.academicYear.toString(),
+            schoolId,
+            context,
+            id,
+          );
+          if (conflicts.length > 0) {
+            throw new ConflictException({
+              message: 'Teacher schedule conflicts detected',
+              conflicts,
+            });
+          }
         }
       }
 

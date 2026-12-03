@@ -298,6 +298,17 @@ export class ExamsService {
     }
 
     if (updateExamDto.schedule) {
+      const existingScheduleIds = new Set(
+        (exam.schedule || []).map((item) => item._id.toString()),
+      );
+      for (const item of updateExamDto.schedule) {
+        if (item._id && !existingScheduleIds.has(item._id)) {
+          throw new BadRequestException(
+            'Schedule item ID does not belong to this exam',
+          );
+        }
+      }
+
       // Use tenant models for lookup
       const classModelToUse = await this.getClassModel(context);
       const subjectModelToUse = await this.getSubjectModel(context);
@@ -317,6 +328,7 @@ export class ExamsService {
       const subjectMap = new Map(subjects.map(s => [s._id.toString(), s.name]));
 
       updateData.schedule = updateExamDto.schedule.map((item) => ({
+        ...(item._id ? { _id: new Types.ObjectId(item._id) } : {}),
         class: item.class ? new Types.ObjectId(item.class) : null,
         className: classMap.get(item.class) || '',
         section: item.section || null,

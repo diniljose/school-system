@@ -135,4 +135,50 @@ describe('TimetableService teacher conflicts', () => {
     const updateData = MockTimetableModel.findByIdAndUpdate.mock.calls[0][1];
     expect(updateData).not.toHaveProperty('allowTeacherConflicts');
   });
+
+  it('does not block a new day because of an unchanged conflict on another day', async () => {
+    const timetableId = new Types.ObjectId().toString();
+    const updatedTimetable = { _id: timetableId };
+    const mondayPeriod = createPayload().schedule[0];
+    const tuesdayPeriod = { ...mondayPeriod, day: 'tuesday' as any };
+    const updateQuery = {
+      populate: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue(updatedTimetable),
+    };
+
+    MockTimetableModel.findOne = jest.fn().mockResolvedValue({
+      _id: new Types.ObjectId(timetableId),
+      isActive: true,
+      academicYear: new Types.ObjectId(academicYearId),
+      schedule: [{
+        ...mondayPeriod,
+        teacher: new Types.ObjectId(teacherId),
+      }],
+    });
+    MockTimetableModel.find = jest.fn().mockReturnValue({
+      populate: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([{
+        class: { _id: new Types.ObjectId(classId), name: 'Grade 1' },
+        section: 'A',
+        schedule: [{
+          teacher: new Types.ObjectId(teacherId),
+          day: 'monday',
+          startTime: '08:00',
+          endTime: '08:45',
+        }],
+      }]),
+    });
+    MockTimetableModel.findByIdAndUpdate = jest.fn().mockReturnValue(updateQuery);
+
+    const result = await service.update(
+      timetableId,
+      { ...createPayload(), schedule: [mondayPeriod, tuesdayPeriod] } as any,
+      schoolId,
+      userId,
+    );
+
+    expect(result).toBe(updatedTimetable);
+    expect(MockTimetableModel.find).toHaveBeenCalled();
+    expect(MockTimetableModel.findByIdAndUpdate).toHaveBeenCalled();
+  });
 });

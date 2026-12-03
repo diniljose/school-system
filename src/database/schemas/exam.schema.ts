@@ -6,6 +6,8 @@ export type ExamDocument = Exam & Document;
 // Schema for individual exam schedule items (per class/section/subject)
 @Schema({ _id: true })
 export class ExamScheduleItem {
+  declare _id: Types.ObjectId;
+
   @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 

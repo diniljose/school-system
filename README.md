@@ -43,7 +43,10 @@ The system includes **20 fully functional modules**:
 ### Prerequisites
 - Node.js (v18 or higher)
 - MongoDB (v6 or higher)
+- Python (v3.8 or higher) for student performance insights
 - npm or yarn
+
+The analytics process uses `python` on Windows and `python3` on other platforms by default. Set `PYTHON_EXECUTABLE` to the Python executable path if it is installed under a different command. `npm run build` includes the analysis script in the compiled application.
 
 ### Setup Steps
 
