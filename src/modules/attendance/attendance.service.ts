@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -81,20 +87,116 @@ export class AttendanceService {
     return this.academicYearModel;
   }
 
+  private buildClassRosterFilter(
+    classId: string,
+    section: string | undefined,
+    schoolId: string,
+    context?: TenantContext,
+  ) {
+    const conditions: Record<string, unknown>[] = [
+      {
+        currentClass: {
+          $in: [new Types.ObjectId(classId), classId],
+        },
+      },
+      { status: 'active' },
+    ];
+    if (section) {
+      conditions.push({ currentSection: section });
+    }
+    if (!context?.isTenantUser) {
+      conditions.push({
+        school: { $in: [new Types.ObjectId(schoolId), schoolId] },
+      });
+    }
+    return { $and: conditions };
+  }
+
+  async getClassRoster(
+    classId: string,
+    section: string | undefined,
+    page: number,
+    limit: number,
+    schoolId: string,
+    context?: TenantContext,
+  ) {
+    if (!Types.ObjectId.isValid(classId)) {
+      throw new BadRequestException('Invalid class ID');
+    }
+
+    const classModel = await this.getClassModel(context);
+    const studentModel = await this.getStudentModel(context);
+    const classQuery: any = { _id: new Types.ObjectId(classId) };
+    if (!context?.isTenantUser) {
+      classQuery.school = new Types.ObjectId(schoolId);
+    }
+    const classDoc = await classModel.findOne(classQuery);
+    if (!classDoc) {
+      throw new NotFoundException('Class not found');
+    }
+    if (
+      section &&
+      classDoc.sections?.length > 0 &&
+      !classDoc.sections.some((classSection) => classSection.name === section)
+    ) {
+      throw new NotFoundException(`Section ${section} not found in this class`);
+    }
+
+    const normalizedPage = Math.max(1, Math.floor(Number(page) || 1));
+    const normalizedLimit = Math.min(500, Math.max(1, Math.floor(Number(limit) || 200)));
+    const rosterFilter = this.buildClassRosterFilter(
+      classId,
+      section,
+      schoolId,
+      context,
+    );
+    const [students, total] = await Promise.all([
+      studentModel.collection
+        .find(rosterFilter)
+        .project({
+          firstName: 1,
+          lastName: 1,
+          rollNumber: 1,
+          currentSection: 1,
+        })
+        .sort({ rollNumber: 1, firstName: 1, _id: 1 })
+        .skip((normalizedPage - 1) * normalizedLimit)
+        .limit(normalizedLimit)
+        .toArray(),
+      studentModel.collection.countDocuments(rosterFilter),
+    ]);
+
+    return {
+      data: students,
+      total,
+      page: normalizedPage,
+      limit: normalizedLimit,
+      totalPages: Math.ceil(total / normalizedLimit),
+    };
+  }
+
   async markClassAttendance(
     markAttendanceDto: MarkAttendanceDto,
     schoolId: string,
     userId: string,
     context?: TenantContext,
   ) {
-    const { classId, section, date, records, subjectId, period } =
+    const {
+      classId,
+      section,
+      date,
+      records = [],
+      defaultStatus,
+      expectedStudentCount,
+      subjectId,
+      period,
+    } =
       markAttendanceDto;
 
     const classModel = await this.getClassModel(context);
     const attendanceModel = await this.getAttendanceModel(context);
+    const studentModel = await this.getStudentModel(context);
     const academicYearModel = await this.getAcademicYearModel(context);
-
-    this.logger.debug(`Querying class with ID: ${classId}, School: ${schoolId}, Context: ${JSON.stringify(context)}`);
 
     // Build class query - don't filter by school for tenant users (tenant DB is already school-specific)
     const classQuery: any = { _id: new Types.ObjectId(classId) };
@@ -105,7 +207,6 @@ export class AttendanceService {
     const classDoc = await classModel.findOne(classQuery);
 
     if (!classDoc) {
-      this.logger.error(`Class not found for ID: ${classId}, School: ${schoolId}`);
       throw new NotFoundException('Class not found');
     }
 
@@ -116,35 +217,116 @@ export class AttendanceService {
         throw new NotFoundException(`Section ${section} not found in this class`);
       }
     }
+    if (defaultStatus && classDoc.sections?.length && !section) {
+      throw new BadRequestException(
+        'Select a section before marking attendance for a multi-section class',
+      );
+    }
 
-    const attendanceDate = new Date(date);
-    attendanceDate.setHours(0, 0, 0, 0);
+    const [year, month, day] = date.slice(0, 10).split('-').map(Number);
+    const attendanceDate = new Date(year, month - 1, day);
+    if (
+      Number.isNaN(attendanceDate.getTime()) ||
+      attendanceDate.getFullYear() !== year ||
+      attendanceDate.getMonth() !== month - 1 ||
+      attendanceDate.getDate() !== day
+    ) {
+      throw new BadRequestException('Attendance date must be a valid calendar date');
+    }
 
-    // Build attendance filter - don't filter by school for tenant users
+    const sectionName = section || 'A';
     const filter: any = {
       class: new Types.ObjectId(classId),
+      section: sectionName,
       date: attendanceDate,
+      subject: subjectId ? new Types.ObjectId(subjectId) : null,
+      period: period != null ? Number(period) : null,
     };
     if (!context?.isTenantUser) {
       filter.school = new Types.ObjectId(schoolId);
     }
-    if (section) {
-      filter.section = section;
-    }
-
-    if (subjectId) {
-      filter.subject = new Types.ObjectId(subjectId);
-    }
 
     const existingAttendance = await attendanceModel.findOne(filter);
 
-    const attendanceRecords = records.map((record) => ({
-      student: new Types.ObjectId(record.student || record.studentId),
-      status: record.status,
-      inTime: record.inTime || '',
-      outTime: record.outTime || '',
-      remarks: record.remarks || record.note || '',
-    }));
+    const rosterFilter = this.buildClassRosterFilter(
+      classId,
+      section,
+      schoolId,
+      context,
+    );
+    const roster = await studentModel.collection
+      .find(rosterFilter)
+      .project({ _id: 1 })
+      .toArray();
+    const rosterIds = new Set(roster.map((student) => student._id.toString()));
+
+    if (expectedStudentCount != null && roster.length !== expectedStudentCount) {
+      throw new ConflictException(
+        'The class roster changed while attendance was being marked. Reload the roster and try again.',
+      );
+    }
+    if (!defaultStatus && records.length === 0) {
+      throw new BadRequestException(
+        'Provide attendance records or a default status for the class roster',
+      );
+    }
+    if (defaultStatus && roster.length === 0) {
+      throw new BadRequestException(
+        'No active students were found in the selected class and section',
+      );
+    }
+
+    const overrides = new Map<string, (typeof records)[number]>();
+    for (const record of records) {
+      const studentId = record.student || record.studentId;
+      if (!studentId || !Types.ObjectId.isValid(studentId)) {
+        throw new BadRequestException('Every attendance record needs a valid student ID');
+      }
+      if (!rosterIds.has(studentId)) {
+        throw new BadRequestException(
+          `Student ${studentId} is not active in the selected class and section`,
+        );
+      }
+      if (overrides.has(studentId)) {
+        throw new BadRequestException(
+          `Duplicate attendance record for student ${studentId}`,
+        );
+      }
+      overrides.set(studentId, record);
+    }
+
+    const attendanceRecords = defaultStatus
+      ? roster.map((student) => {
+          const studentId = student._id.toString();
+          const record = overrides.get(studentId);
+          return {
+            student: student._id,
+            status: record?.status || defaultStatus,
+            inTime: record?.inTime || '',
+            outTime: record?.outTime || '',
+            remarks: record?.remarks || record?.note || '',
+          };
+        })
+      : records.map((record) => ({
+          student: new Types.ObjectId(record.student || record.studentId),
+          status: record.status,
+          inTime: record.inTime || '',
+          outTime: record.outTime || '',
+          remarks: record.remarks || record.note || '',
+        }));
+    const retainedOutOfRosterRecords = (existingAttendance?.records || [])
+      .filter((record) => {
+        const studentId = record.student?.toString();
+        return studentId && !rosterIds.has(studentId);
+      })
+      .map((record) => ({
+        student: record.student,
+        status: record.status,
+        inTime: record.inTime || '',
+        outTime: record.outTime || '',
+        remarks: record.remarks || '',
+      }));
+    attendanceRecords.push(...retainedOutOfRosterRecords);
 
     // Build academic year query - don't filter by school for tenant users
     const academicYearQuery: any = { isCurrent: true };
@@ -153,8 +335,6 @@ export class AttendanceService {
     }
     const currentAcademicYear = await academicYearModel.findOne(academicYearQuery);
 
-    this.logger.debug(`Academic year query - School: ${schoolId}, Result: ${currentAcademicYear ? 'FOUND' : 'NOT FOUND'}, Context: ${JSON.stringify(context)}`);
-
     if (!currentAcademicYear) {
       throw new NotFoundException('No current academic year found for this school');
     }
@@ -162,7 +342,7 @@ export class AttendanceService {
     const attendanceData: any = {
       academicYear: currentAcademicYear._id,
       class: new Types.ObjectId(classId),
-      section: section || 'A',
+      section: sectionName,
       date: attendanceDate,
       records: attendanceRecords,
       markedBy: new Types.ObjectId(userId),
@@ -406,6 +586,8 @@ export class AttendanceService {
     const filter: any = {
       class: new Types.ObjectId(classId),
       date: attendanceDate,
+      subject: null,
+      period: null,
     };
     if (section) {
       filter.section = section;

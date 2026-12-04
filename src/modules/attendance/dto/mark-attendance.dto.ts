@@ -8,6 +8,8 @@ import {
   IsEnum,
   IsOptional,
   IsMongoId,
+  IsInt,
+  Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttendanceStatus } from '../../../common/enums/student-status.enum';
@@ -15,12 +17,12 @@ import { AttendanceStatus } from '../../../common/enums/student-status.enum';
 class StudentAttendanceRecordDto {
   @ApiPropertyOptional({ description: 'Student ID (alias: studentId)' })
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   student?: string;
 
   @ApiPropertyOptional({ description: 'Student ID (alias for student)' })
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   studentId?: string;
 
   @ApiPropertyOptional({ description: 'Student name (for display, ignored by backend)' })
@@ -57,7 +59,7 @@ class StudentAttendanceRecordDto {
 export class MarkAttendanceDto {
   @ApiProperty({ description: 'Class ID' })
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   classId: string;
 
   @ApiPropertyOptional({ description: 'Section name (e.g., A, B, C)' })
@@ -67,14 +69,35 @@ export class MarkAttendanceDto {
 
   @ApiProperty({ description: 'Attendance date (YYYY-MM-DD)' })
   @IsNotEmpty()
-  @IsString()
+  @IsDateString()
   date: string;
 
-  @ApiProperty({ description: 'Array of student attendance records', type: [StudentAttendanceRecordDto] })
+  @ApiPropertyOptional({
+    description:
+      'When set, apply this status to every active student in the selected class and section, then apply records as overrides',
+    enum: AttendanceStatus,
+  })
+  @IsOptional()
+  @IsEnum(AttendanceStatus)
+  defaultStatus?: AttendanceStatus;
+
+  @ApiPropertyOptional({
+    description: 'Roster size the client loaded; prevents saving against a stale class list',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedStudentCount?: number;
+
+  @ApiPropertyOptional({
+    description: 'Student-specific attendance overrides or full records',
+    type: [StudentAttendanceRecordDto],
+  })
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => StudentAttendanceRecordDto)
-  records: StudentAttendanceRecordDto[];
+  records?: StudentAttendanceRecordDto[];
 
   @ApiPropertyOptional({ description: 'Subject ID for subject-wise attendance' })
   @IsOptional()

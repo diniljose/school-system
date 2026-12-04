@@ -1,35 +1,22 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>School Management System | Complete Startup Pitch + All Flowcharts</title>
 
   <!-- Mermaid.js (Flowchart Rendering) -->
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
   <script>
-document.addEventListener("DOMContentLoaded", async function () {
-
-  mermaid.initialize({
-    startOnLoad: false,
-    theme: "dark",
-    securityLevel: "loose",
-
-    flowchart: {
-      useMaxWidth: true,
-      htmlLabels: true,
-      curve: "basis",
-      padding: 20
-    }
-  });
-
-  await mermaid.run({
-    querySelector: ".mermaid"
-  });
-
-});
-</script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "dark",
+      flowchart: {
+        curve: "basis",
+        padding: 12
+      }
+    });
+  </script>
 
   <style>
     :root {
@@ -48,17 +35,12 @@ document.addEventListener("DOMContentLoaded", async function () {
       --warn: #fbbf24;
       --danger: #fb7185;
       --radius: 18px;
-      --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
-      --shadow2: 0 12px 30px rgba(0, 0, 0, 0.35);
+      --shadow: 0 24px 70px rgba(0,0,0,0.55);
+      --shadow2: 0 12px 30px rgba(0,0,0,0.35);
       --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
     }
 
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
+    * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: var(--font);
       background: radial-gradient(circle at top left, #101a3b 0%, var(--bg) 40%) fixed;
@@ -67,14 +49,8 @@ document.addEventListener("DOMContentLoaded", async function () {
       overflow-x: hidden;
     }
 
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    html {
-      scroll-behavior: smooth;
-    }
+    a { color: inherit; text-decoration: none; }
+    html { scroll-behavior: smooth; }
 
     .wrap {
       max-width: 1220px;
@@ -110,7 +86,7 @@ document.addEventListener("DOMContentLoaded", async function () {
       height: 38px;
       border-radius: 14px;
       background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 50%, var(--accent3) 100%);
-      box-shadow: 0 10px 30px rgba(96, 165, 250, 0.25);
+      box-shadow: 0 10px 30px rgba(96,165,250,0.25);
     }
 
     .nav-links {
@@ -133,7 +109,7 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     .nav-links a:hover {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255,255,255,0.08);
       color: var(--text);
       transform: translateY(-1px);
     }
@@ -147,11 +123,11 @@ document.addEventListener("DOMContentLoaded", async function () {
     .pill {
       padding: 8px 14px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.10);
       font-size: 12px;
       font-weight: 800;
-      color: rgba(229, 231, 235, 0.9);
+      color: rgba(229,231,235,0.9);
     }
 
     .btn {
@@ -159,50 +135,24 @@ document.addEventListener("DOMContentLoaded", async function () {
       border-radius: 999px;
       font-size: 12px;
       font-weight: 900;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      background: linear-gradient(135deg, rgba(96, 165, 250, 0.95), rgba(34, 211, 238, 0.95));
+      border: 1px solid rgba(255,255,255,0.15);
+      background: linear-gradient(135deg, rgba(96,165,250,0.95), rgba(34,211,238,0.95));
       color: #071018;
-      box-shadow: 0 18px 40px rgba(96, 165, 250, 0.22);
+      box-shadow: 0 18px 40px rgba(96,165,250,0.22);
       cursor: pointer;
       transition: 0.2s;
     }
 
     .btn:hover {
       transform: translateY(-2px);
-      box-shadow: 0 22px 55px rgba(96, 165, 250, 0.28);
-    }
-
-    .mobile-menu-btn {
-      display: none;
-      font-size: 24px;
-      cursor: pointer;
-      padding: 8px 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.08);
-    }
-
-    .mobile-menu {
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 10px;
-      padding: 16px;
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-    }
-
-    .mobile-menu a {
-      padding: 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.05);
+      box-shadow: 0 22px 55px rgba(96,165,250,0.28);
     }
 
     .hero {
       margin-top: 26px;
       border-radius: 28px;
       border: 1px solid var(--border);
-      background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+      background: linear-gradient(135deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
       box-shadow: var(--shadow);
       overflow: hidden;
       position: relative;
@@ -212,7 +162,7 @@ document.addEventListener("DOMContentLoaded", async function () {
       content: "";
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at top right, rgba(96, 165, 250, 0.25), transparent 55%);
+      background: radial-gradient(circle at top right, rgba(96,165,250,0.25), transparent 55%);
       pointer-events: none;
     }
 
@@ -225,7 +175,7 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     .hero-title {
-      font-size: clamp(32px, 6vw, 52px);
+      font-size: 48px;
       font-weight: 950;
       line-height: 1.1;
       letter-spacing: -1px;
@@ -245,32 +195,6 @@ document.addEventListener("DOMContentLoaded", async function () {
       margin-bottom: 22px;
     }
 
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 14px;
-      margin-top: 28px;
-    }
-
-    .stat-card {
-      padding: 18px;
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(12px);
-    }
-
-    .stat-card h2 {
-      font-size: 28px;
-      margin-bottom: 4px;
-      color: var(--accent2);
-    }
-
-    .stat-card p {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
     .hero-meta {
       display: flex;
       gap: 10px;
@@ -283,41 +207,27 @@ document.addEventListener("DOMContentLoaded", async function () {
       font-weight: 800;
       padding: 7px 12px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: rgba(229, 231, 235, 0.9);
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+      color: rgba(229,231,235,0.9);
     }
 
     section {
       margin-top: 60px;
       border-radius: 24px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.03);
-      box-shadow: 0 12px 50px rgba(0, 0, 0, 0.30);
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.03);
+      box-shadow: 0 12px 50px rgba(0,0,0,0.30);
       padding: 40px;
       position: relative;
       overflow: hidden;
-      animation: fadeUp 0.6s ease;
     }
-
-    @keyframes fadeUp {
-      from {
-        opacity: 0;
-        transform: translateY(30px);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
 
     section::before {
       content: "";
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at top left, rgba(34, 211, 238, 0.15), transparent 60%);
+      background: radial-gradient(circle at top left, rgba(34,211,238,0.15), transparent 60%);
       pointer-events: none;
       opacity: 0.6;
     }
@@ -336,24 +246,21 @@ document.addEventListener("DOMContentLoaded", async function () {
       font-size: 14px;
     }
 
-
     .flow-box {
       margin-top: 16px;
       padding: 18px;
       border-radius: 18px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(0, 0, 0, 0.35);
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.40);
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(0,0,0,0.35);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.40);
       overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      padding-bottom: 10px;
     }
 
     .flow-title {
       font-weight: 950;
       margin-bottom: 12px;
       font-size: 13px;
-      color: rgba(147, 197, 253, 0.95);
+      color: rgba(147,197,253,0.95);
     }
 
     .grid-2 {
@@ -367,9 +274,9 @@ document.addEventListener("DOMContentLoaded", async function () {
       margin: 0;
       padding: 18px;
       border-radius: 18px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(0, 0, 0, 0.35);
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.40);
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(0,0,0,0.35);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.40);
       overflow-x: auto;
     }
 
@@ -377,138 +284,31 @@ document.addEventListener("DOMContentLoaded", async function () {
       font-weight: 950;
       margin-bottom: 12px;
       font-size: 12px;
-      color: rgba(147, 197, 253, 0.95);
-    }
-
-    .floating-nav {
-      position: fixed;
-      right: 14px;
-      bottom: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      z-index: 999;
-    }
-
-    .floating-nav a {
-      width: 46px;
-      height: 46px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 20px;
+      color: rgba(147,197,253,0.95);
     }
 
     footer {
       margin-top: 50px;
       padding: 26px;
       border-radius: 22px;
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.04);
       text-align: center;
       color: var(--muted);
       font-size: 12px;
     }
 
     @media (max-width: 980px) {
-
-      .flow-box,
-.flow-box-half {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.mermaid {
-  min-width: 900px;
-}
-
-      .nav-links {
-        display: none;
-      }
-
-      .mobile-menu-btn {
-        display: block;
-      }
-
-      .hero-inner {
-        grid-template-columns: 1fr;
-        padding: 32px 20px;
-      }
-
-      .hero-title {
-        font-size: 34px;
-      }
-
-      .hero-sub {
-        font-size: 14px;
-      }
-
-      section {
-        padding: 22px;
-      }
-
-      .section-title {
-        font-size: 22px;
-      }
-
-      .grid-2 {
-        grid-template-columns: 1fr;
-      }
-
-      .wrap {
-        padding: 18px 14px;
-      }
-
-      .nav {
-        border-radius: 20px;
-      }
+      .hero-inner { grid-template-columns: 1fr; padding: 40px 26px; }
+      .nav-links { display: none; }
+      section { padding: 28px; }
+      .hero-title { font-size: 38px; }
+      .grid-2 { grid-template-columns: 1fr; }
     }
-
-    .mermaid {
-      min-width: 900px;
-    }
-
-    @media print {
-
-  body{
-    background:white;
-    color:black;
-  }
-
-  .nav,
-  .floating-nav,
-  .mobile-menu-btn{
-    display:none !important;
-  }
-
-  section{
-    page-break-inside:avoid;
-    box-shadow:none;
-    background:white;
-    color:black;
-  }
-
-  .flow-box{
-    border:1px solid #ccc;
-  }
-}
   </style>
 </head>
 
 <body>
-
-  <div class="floating-nav">
-    <a href="#core">📦</a>
-    <a href="#academic">🎓</a>
-    <a href="#operations">🔄</a>
-    <a href="#admin">⚙️</a>
-    <a href="#platform">🏢</a>
-    <a href="#security">🔒</a>
-  </div>
   <div class="wrap">
 
     <div class="nav">
@@ -532,21 +332,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
       <div class="cta">
         <div class="pill">v2.0 Complete</div>
-
-        <div class="mobile-menu-btn" onclick="toggleMenu()">
-          ☰
-        </div>
       </div>
-    </div>
-
-    <div class="mobile-menu" id="mobileMenu">
-      <a href="#core">Core Flows</a>
-      <a href="#setup">Setup</a>
-      <a href="#academic">Academic</a>
-      <a href="#operations">Operations</a>
-      <a href="#admin">Admin</a>
-      <a href="#platform">Platform</a>
-      <a href="#security">Security</a>
     </div>
 
     <div class="hero">
@@ -560,30 +346,6 @@ document.addEventListener("DOMContentLoaded", async function () {
             Designed for investors, enterprise clients, and technical architects to understand the complete ecosystem.
           </div>
 
-          <div class="stats-grid">
-
-            <div class="stat-card">
-              <h2>28</h2>
-              <p>Enterprise Modules</p>
-            </div>
-
-            <div class="stat-card">
-              <h2>100%</h2>
-              <p>Multi-Tenant SaaS</p>
-            </div>
-
-            <div class="stat-card">
-              <h2>RBAC</h2>
-              <p>Dynamic Security</p>
-            </div>
-
-            <div class="stat-card">
-              <h2>Realtime</h2>
-              <p>Analytics Engine</p>
-            </div>
-
-          </div>
-
           <div class="hero-meta">
             <span class="badge">28 Modules</span>
             <span class="badge">Multi-Tenant</span>
@@ -595,15 +357,14 @@ document.addEventListener("DOMContentLoaded", async function () {
         </div>
 
         <div>
-          <div
-            style="padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);">
+          <div style="padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);">
             <div style="font-weight:950;font-size:13px;margin-bottom:8px;">Enterprise Coverage</div>
             <div style="color:rgba(229,231,235,0.75);font-size:12px;line-height:1.8;">
-              ✓ Complete Student Lifecycle<br />
-              ✓ Staff Management<br />
-              ✓ Financial Management<br />
-              ✓ Academic Planning<br />
-              ✓ Security & Compliance<br />
+              ✓ Complete Student Lifecycle<br/>
+              ✓ Staff Management<br/>
+              ✓ Financial Management<br/>
+              ✓ Academic Planning<br/>
+              ✓ Security & Compliance<br/>
               ✓ Real-time Analytics
             </div>
           </div>
@@ -624,29 +385,25 @@ document.addEventListener("DOMContentLoaded", async function () {
     <section id="multitenancy">
       <div class="section-title">1) Multi-Tenant SaaS Architecture</div>
       <div class="section-sub">
-        The platform uses a database-per-tenant pattern ensuring complete data isolation, security, and scalability for
-        unlimited schools.
+        The platform uses a database-per-tenant pattern ensuring complete data isolation, security, and scalability for unlimited schools.
       </div>
 
       <div class="flow-box">
         <div class="flow-title">Flowchart: Master DB → School Registration → Tenant DB Provisioning</div>
         <div class="mermaid">
-          flowchart TD
-          A([SaaS Platform Request]) --> B[Master Database Check]
-          B --> C{School Exists?}
-          C -->|New School| D[School Registration + Approval]
-          C -->|Existing| E[Route to School DB]
-          D --> F{Admin Approval?}
-          F -->|Approved| G["Create Tenant MongoDB
-school_code"]
-          F -->|Rejected| H[Notify Rejection]
-          G --> I["Provision Subscription
-Free/Premium/Enterprise"]
-          I --> J["Seed Initial Roles
-& Permissions"]
-          J --> K[Enable School Login]
-          K --> L([School Database Active])
-          E --> L
+flowchart TD
+    A([SaaS Platform Request]) --> B[Master Database Check]
+    B --> C{School Exists?}
+    C -->|New School| D[School Registration + Approval]
+    C -->|Existing| E[Route to School DB]
+    D --> F{Admin Approval?}
+    F -->|Approved| G[Create Tenant MongoDB<br/>school_code]
+    F -->|Rejected| H[Notify Rejection]
+    G --> I[Provision Subscription<br/>Free/Premium/Enterprise]
+    I --> J[Seed Initial Roles<br/>& Permissions]
+    J --> K[Enable School Login]
+    K --> L([School Database Active])
+    E --> L
         </div>
       </div>
     </section>
@@ -661,28 +418,28 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: SaaS School Onboarding & Setup Wizard</div>
         <div class="mermaid">
-          flowchart TD
-          A([School Registration Request]) --> B{Platform Admin Approval?}
-          B -->|Rejected| C[Reject Request + Notify School]
-          B -->|Approved| D[Create Tenant Database]
-          D --> E[Assign Subscription Plan]
-          E --> F[Seed Default Roles & Permissions]
-          F --> G[Enable Principal Login]
-          G --> H[Setup Wizard Dashboard]
+flowchart TD
+    A([School Registration Request]) --> B{Platform Admin Approval?}
+    B -->|Rejected| C[Reject Request + Notify School]
+    B -->|Approved| D[Create Tenant Database]
+    D --> E[Assign Subscription Plan]
+    E --> F[Seed Default Roles & Permissions]
+    F --> G[Enable Principal Login]
+    G --> H[Setup Wizard Dashboard]
 
-          H --> I[Step 1: Academic Year Setup]
-          I --> J[Step 2: Classes Setup]
-          J --> K[Step 3: Sections Setup]
-          K --> L[Step 4: Subjects Setup]
-          L --> M[Step 5: Teachers Setup]
-          M --> N[Step 6: Assign Class Teachers]
-          N --> O[Step 7: Student Admission + Enrollment]
-          O --> P[Step 8: Parent Linking]
-          P --> Q[Step 9: Fee Structure Setup]
-          Q --> R[Step 10: Timetable Setup]
-          R --> S[Step 11: Transport Setup]
-          S --> T[Step 12: Settings & Notifications]
-          T --> U([School Go-Live])
+    H --> I[Step 1: Academic Year Setup]
+    I --> J[Step 2: Classes Setup]
+    J --> K[Step 3: Sections Setup]
+    K --> L[Step 4: Subjects Setup]
+    L --> M[Step 5: Teachers Setup]
+    M --> N[Step 6: Assign Class Teachers]
+    N --> O[Step 7: Student Admission + Enrollment]
+    O --> P[Step 8: Parent Linking]
+    P --> Q[Step 9: Fee Structure Setup]
+    Q --> R[Step 10: Timetable Setup]
+    R --> S[Step 11: Transport Setup]
+    S --> T[Step 12: Settings & Notifications]
+    T --> U([School Go-Live])
         </div>
       </div>
     </section>
@@ -697,37 +454,37 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Admission → Active Learning → Promotion/Transfer → Alumni</div>
         <div class="mermaid">
-          flowchart TD
-          A([Admission Inquiry]) --> B[Student Profile Created]
-          B --> C[Enrollment Created<br />for Academic Year]
-          C --> D[Parent Account Linked]
-          D --> E[Student Active in Class]
+flowchart TD
+    A([Admission Inquiry]) --> B[Student Profile Created]
+    B --> C[Enrollment Created<br/>for Academic Year]
+    C --> D[Parent Account Linked]
+    D --> E[Student Active in Class]
 
-          E --> F[Attendance Tracking]
-          E --> G[Timetable Access]
-          E --> H[Exam Participation]
-          H --> I[Results Published]
-          E --> J[Fees Assigned + Payments]
-          E --> K[Transport Route Assignment]
-          E --> L[Events + Notifications]
-          E --> M[Academic Assignments]
+    E --> F[Attendance Tracking]
+    E --> G[Timetable Access]
+    E --> H[Exam Participation]
+    H --> I[Results Published]
+    E --> J[Fees Assigned + Payments]
+    E --> K[Transport Route Assignment]
+    E --> L[Events + Notifications]
+    E --> M[Academic Assignments]
 
-          F --> N[Student Portfolio Updated]
-          I --> N
-          J --> N
-          K --> N
-          M --> N
+    F --> N[Student Portfolio Updated]
+    I --> N
+    J --> N
+    K --> N
+    M --> N
 
-          N --> O{End of Academic Year}
-          O -->|Promotion| P[Promotions Module]
-          O -->|Transfer| Q[Transfers Module]
-          O -->|Pass/Complete| R[Alumni Status]
-
-          P --> S[Next Academic Year Enrollment]
-          S --> E
-          Q --> T[Transfer Out/In Process]
-          T --> U([Transfer Completed])
-          R --> V([Student Alumni Record])
+    N --> O{End of Academic Year}
+    O -->|Promotion| P[Promotions Module]
+    O -->|Transfer| Q[Transfers Module]
+    O -->|Pass/Complete| R[Alumni Status]
+    
+    P --> S[Next Academic Year Enrollment]
+    S --> E
+    Q --> T[Transfer Out/In Process]
+    T --> U([Transfer Completed])
+    R --> V([Student Alumni Record])
         </div>
       </div>
     </section>
@@ -750,21 +507,21 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Exams → Marks Entry → Verification → Publish Results → Report Cards</div>
         <div class="mermaid">
-          flowchart TD
-          A([Create Exam]) --> B[Assign Classes + Subjects]
-          B --> C[Schedule Exam Dates]
-          C --> D[Publish Exam Timetable]
-          D --> E[Teacher Marks Entry]
-          E --> F{Validation Passed?}
-          F -->|No| G[Fix Missing/Invalid Marks]
-          G --> E
-          F -->|Yes| H[Class Teacher Verification]
-          H --> I[Principal Approval]
-          I --> J[Publish Results]
-          J --> K[Generate Report Cards]
-          K --> L[Notify Parents & Students]
-          L --> M[Update Student Portfolio]
-          M --> N([Results Analytics + Reports])
+flowchart TD
+    A([Create Exam]) --> B[Assign Classes + Subjects]
+    B --> C[Schedule Exam Dates]
+    C --> D[Publish Exam Timetable]
+    D --> E[Teacher Marks Entry]
+    E --> F{Validation Passed?}
+    F -->|No| G[Fix Missing/Invalid Marks]
+    G --> E
+    F -->|Yes| H[Class Teacher Verification]
+    H --> I[Principal Approval]
+    I --> J[Publish Results]
+    J --> K[Generate Report Cards]
+    K --> L[Notify Parents & Students]
+    L --> M[Update Student Portfolio]
+    M --> N([Results Analytics + Reports])
         </div>
       </div>
     </section>
@@ -779,25 +536,25 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Daily Attendance → Tracking → Alerts → Reports</div>
         <div class="mermaid">
-          flowchart TD
-          A([School Day Starts]) --> B[Class Teacher Login]
-          B --> C[Mark Attendance<br />Present/Absent/Leave]
-          C --> D[Submit Daily Attendance]
-          D --> E{Threshold Check}
-          E -->|Below 75%| F[Low Attendance Flag]
-          F --> G[Auto Alert Parents]
-          E -->|Healthy| H[Record Attendance]
-
-          G --> H
-          H --> I[Update Attendance Report]
-          I --> J[Attendance History]
-          J --> K[Generate Attendance Certificate]
-          K --> L{Parent Portal}
-          L -->|View| M[Parents See Attendance]
-          L -->|Download| N[Attendance Report PDF]
-
-          M --> O[Analytics Dashboard]
-          N --> O
+flowchart TD
+    A([School Day Starts]) --> B[Class Teacher Login]
+    B --> C[Mark Attendance<br/>Present/Absent/Leave]
+    C --> D[Submit Daily Attendance]
+    D --> E{Threshold Check}
+    E -->|Below 75%| F[Low Attendance Flag]
+    F --> G[Auto Alert Parents]
+    E -->|Healthy| H[Record Attendance]
+    
+    G --> H
+    H --> I[Update Attendance Report]
+    I --> J[Attendance History]
+    J --> K[Generate Attendance Certificate]
+    K --> L{Parent Portal}
+    L -->|View| M[Parents See Attendance]
+    L -->|Download| N[Attendance Report PDF]
+    
+    M --> O[Analytics Dashboard]
+    N --> O
         </div>
       </div>
     </section>
@@ -810,30 +567,29 @@ Free/Premium/Enterprise"]
       </div>
 
       <div class="flow-box">
-        <div class="flow-title">Flowchart: Create Timetable → Assign Classes/Teachers → Distribute → Students Access
-        </div>
+        <div class="flow-title">Flowchart: Create Timetable → Assign Classes/Teachers → Distribute → Students Access</div>
         <div class="mermaid">
-          flowchart TD
-          A([Academic Year Starts]) --> B[Create Master Timetable]
-          B --> C[Define Time Slots<br />Period 1-6]
-          C --> D[Assign Subjects to Periods]
-          D --> E[Assign Teachers to Classes]
-          E --> F{Conflicts?}
-          F -->|Yes| G[Resolve Conflicts]
-          G --> E
-          F -->|No| H[Publish Timetable]
-
-          H --> I[Class Teachers View]
-          H --> J[Teachers Access Schedule]
-          H --> K[Students View Schedule]
-
-          I --> L[Daily Class Notes]
-          J --> M[Prepare Lesson Plans]
-          K --> N[Plan Study Schedule]
-
-          L --> O[Portal Updates]
-          M --> O
-          N --> O
+flowchart TD
+    A([Academic Year Starts]) --> B[Create Master Timetable]
+    B --> C[Define Time Slots<br/>Period 1-6]
+    C --> D[Assign Subjects to Periods]
+    D --> E[Assign Teachers to Classes]
+    E --> F{Conflicts?}
+    F -->|Yes| G[Resolve Conflicts]
+    G --> E
+    F -->|No| H[Publish Timetable]
+    
+    H --> I[Class Teachers View]
+    H --> J[Teachers Access Schedule]
+    H --> K[Students View Schedule]
+    
+    I --> L[Daily Class Notes]
+    J --> M[Prepare Lesson Plans]
+    K --> N[Plan Study Schedule]
+    
+    L --> O[Portal Updates]
+    M --> O
+    N --> O
         </div>
       </div>
     </section>
@@ -848,33 +604,33 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Fees Setup → Collection → Receipt → Defaulter Tracking → Analytics</div>
         <div class="mermaid">
-          flowchart TD
-          A([Fee Structure Setup]) --> B[Assign Fees to Class/Student]
-          B --> C[Generate Fee Schedule]
-          C --> D[Payment Due Notification]
-          D --> E[Payment Collected]
+flowchart TD
+    A([Fee Structure Setup]) --> B[Assign Fees to Class/Student]
+    B --> C[Generate Fee Schedule]
+    C --> D[Payment Due Notification]
+    D --> E[Payment Collected]
 
-          E --> F{Payment Type?}
-          F -->|Cash| G[Record Payment Manually]
-          F -->|Online| H[Verify Online Payment]
-          F -->|Cheque| I[Verify Cheque]
+    E --> F{Payment Type?}
+    F -->|Cash| G[Record Payment Manually]
+    F -->|Online| H[Verify Online Payment]
+    F -->|Cheque| I[Verify Cheque]
 
-          G --> J[Generate Receipt]
-          H --> J
-          I --> J
+    G --> J[Generate Receipt]
+    H --> J
+    I --> J
 
-          J --> K[Update Outstanding Balance]
-          K --> L[Defaulter List Updated]
-          L --> M{Days Overdue?}
-          M -->|7+ Days| N[Auto SMS/Email Reminder]
-          M -->|30+ Days| O[Escalate to Principal]
-
-          N --> P[Payment Portal Link]
-          O --> Q[Manual Follow-up]
-
-          P --> R[Reports + Analytics]
-          Q --> R
-          R --> S[Collection Rate Dashboard]
+    J --> K[Update Outstanding Balance]
+    K --> L[Defaulter List Updated]
+    L --> M{Days Overdue?}
+    M -->|7+ Days| N[Auto SMS/Email Reminder]
+    M -->|30+ Days| O[Escalate to Principal]
+    
+    N --> P[Payment Portal Link]
+    O --> Q[Manual Follow-up]
+    
+    P --> R[Reports + Analytics]
+    Q --> R
+    R --> S[Collection Rate Dashboard]
         </div>
       </div>
     </section>
@@ -897,30 +653,30 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Academic Year End → Eligibility Check → Bulk Promotion → New Enrollment</div>
         <div class="mermaid">
-          flowchart TD
-          A([Academic Year End]) --> B[Promotions Module Activated]
-          B --> C[Generate Promotion List<br />by Class]
-          C --> D[Check Eligibility]
-          D --> E{Pass/Fail Criteria}
-          E -->|Pass| F[Mark for Promotion]
-          E -->|Fail| G[Mark for Retention]
-          E -->|Incomplete| H[Mark as Pending]
-
-          F --> I[Generate Promotion List PDF]
-          G --> I
-          H --> I
-
-          I --> J[Principal Review & Approval]
-          J --> K{Approved?}
-          K -->|Yes| L[Execute Bulk Promotions]
-          K -->|No| M[Return for Review]
-          M --> J
-
-          L --> N[Create New Enrollments<br />Next Academic Year]
-          N --> O[Update Classes & Sections]
-          O --> P[Archive Academic History]
-          P --> Q[Notify Parents]
-          Q --> R([Promotions Complete])
+flowchart TD
+    A([Academic Year End]) --> B[Promotions Module Activated]
+    B --> C[Generate Promotion List<br/>by Class]
+    C --> D[Check Eligibility]
+    D --> E{Pass/Fail Criteria}
+    E -->|Pass| F[Mark for Promotion]
+    E -->|Fail| G[Mark for Retention]
+    E -->|Incomplete| H[Mark as Pending]
+    
+    F --> I[Generate Promotion List PDF]
+    G --> I
+    H --> I
+    
+    I --> J[Principal Review & Approval]
+    J --> K{Approved?}
+    K -->|Yes| L[Execute Bulk Promotions]
+    K -->|No| M[Return for Review]
+    M --> J
+    
+    L --> N[Create New Enrollments<br/>Next Academic Year]
+    N --> O[Update Classes & Sections]
+    O --> P[Archive Academic History]
+    P --> Q[Notify Parents]
+    Q --> R([Promotions Complete])
         </div>
       </div>
     </section>
@@ -935,27 +691,27 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Transfer Request → Verification → Certificate → Alumni/New School</div>
         <div class="mermaid">
-          flowchart TD
-          A([Student Transfer Request]) --> B{Transfer Type?}
-          B -->|Internal Transfer| C[Transfer Within School]
-          B -->|External Transfer| D[Generate Transfer Certificate]
-
-          C --> E[Update Class/Section]
-          E --> F[Update Timetable Access]
-          F --> G[Notify New Teachers]
-          G --> H([Transfer Complete])
-
-          D --> I[Verify No Pending Dues]
-          I --> J{Fees Clear?}
-          J -->|No| K[Block Transfer Until Cleared]
-          K --> L[Notify Parents]
-          J -->|Yes| M[Generate Transfer Certificate]
-
-          M --> N[Archive Student Record]
-          N --> O[Send Marks Summary]
-          O --> P[Send Behavior Report]
-          P --> Q[Notify Parents of Completion]
-          Q --> R([Transfer Out Complete<br />Alumni Status])
+flowchart TD
+    A([Student Transfer Request]) --> B{Transfer Type?}
+    B -->|Internal Transfer| C[Transfer Within School]
+    B -->|External Transfer| D[Generate Transfer Certificate]
+    
+    C --> E[Update Class/Section]
+    E --> F[Update Timetable Access]
+    F --> G[Notify New Teachers]
+    G --> H([Transfer Complete])
+    
+    D --> I[Verify No Pending Dues]
+    I --> J{Fees Clear?}
+    J -->|No| K[Block Transfer Until Cleared]
+    K --> L[Notify Parents]
+    J -->|Yes| M[Generate Transfer Certificate]
+    
+    M --> N[Archive Student Record]
+    N --> O[Send Marks Summary]
+    O --> P[Send Behavior Report]
+    P --> Q[Notify Parents of Completion]
+    Q --> R([Transfer Out Complete<br/>Alumni Status])
         </div>
       </div>
     </section>
@@ -968,22 +724,21 @@ Free/Premium/Enterprise"]
       </div>
 
       <div class="flow-box">
-        <div class="flow-title">Flowchart: Student Admitted → Class Assignment → Enrollment Active → Access Granted
-        </div>
+        <div class="flow-title">Flowchart: Student Admitted → Class Assignment → Enrollment Active → Access Granted</div>
         <div class="mermaid">
-          flowchart TD
-          A([Student Admission Complete]) --> B[Select Academic Year]
-          B --> C[Select Class]
-          C --> D[Select Section]
-          D --> E[Assign Roll Number]
-          E --> F[Create Enrollment Record]
-          F --> G[Link to Class Teachers]
-          G --> H[Enable Timetable Access]
-          H --> I[Enable Attendance Tracking]
-          I --> J[Enable Fee Assignment]
-          J --> K[Generate Student Portal Access]
-          K --> L[Notify Parents]
-          L --> M([Student Active in Class])
+flowchart TD
+    A([Student Admission Complete]) --> B[Select Academic Year]
+    B --> C[Select Class]
+    C --> D[Select Section]
+    D --> E[Assign Roll Number]
+    E --> F[Create Enrollment Record]
+    F --> G[Link to Class Teachers]
+    G --> H[Enable Timetable Access]
+    H --> I[Enable Attendance Tracking]
+    I --> J[Enable Fee Assignment]
+    J --> K[Generate Student Portal Access]
+    K --> L[Notify Parents]
+    L --> M([Student Active in Class])
         </div>
       </div>
     </section>
@@ -998,26 +753,26 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Teacher Assignment → Subject Allocation → Access Scoping</div>
         <div class="mermaid">
-          flowchart TD
-          A([Academic Year Planning]) --> B[Select Teacher]
-          B --> C[Select Class]
-          C --> D[Assign Subject]
-          D --> E[Define Role in Class]
-          E --> F{Role Type?}
-          F -->|Class Teacher| G[Full Class Access]
-          F -->|Subject Teacher| H[Subject-Only Access]
-          F -->|Admin| I[Class Management Access]
-
-          G --> J[Enable Attendance Entry]
-          H --> J
-          I --> J
-
-          J --> K[Enable Marks Entry]
-          K --> L[Enable Class Notes]
-          L --> M[Access Parent Communication]
-          M --> N[Generate Portal Credentials]
-          N --> O[Notify Teacher]
-          O --> P([Assignment Active])
+flowchart TD
+    A([Academic Year Planning]) --> B[Select Teacher]
+    B --> C[Select Class]
+    C --> D[Assign Subject]
+    D --> E[Define Role in Class]
+    E --> F{Role Type?}
+    F -->|Class Teacher| G[Full Class Access]
+    F -->|Subject Teacher| H[Subject-Only Access]
+    F -->|Admin| I[Class Management Access]
+    
+    G --> J[Enable Attendance Entry]
+    H --> J
+    I --> J
+    
+    J --> K[Enable Marks Entry]
+    K --> L[Enable Class Notes]
+    L --> M[Access Parent Communication]
+    M --> N[Generate Portal Credentials]
+    N --> O[Notify Teacher]
+    O --> P([Assignment Active])
         </div>
       </div>
     </section>
@@ -1030,27 +785,26 @@ Free/Premium/Enterprise"]
       </div>
 
       <div class="flow-box">
-        <div class="flow-title">Flowchart: Route Creation → Vehicle Assignment → Student Allocation → Daily Tracking
-        </div>
+        <div class="flow-title">Flowchart: Route Creation → Vehicle Assignment → Student Allocation → Daily Tracking</div>
         <div class="mermaid">
-          flowchart TD
-          A([Transport Setup]) --> B[Create Transport Routes]
-          B --> C[Define Route Stops<br />Pickup/Dropoff Points]
-          C --> D[Assign Vehicles & Drivers]
-          D --> E[Assign Drivers to Routes]
-          E --> F[Assign Students to Routes]
-          F --> G[Generate Student Passes]
-          G --> H[Notify Parents with Details]
-
-          H --> I([Daily Operations Start])
-          I --> J[Driver marks Check-in]
-          J --> K[Student Boarding at Stops]
-          K --> L[GPS Tracking]
-          L --> M[Real-time Parent Notifications]
-          M --> N[Arrival at School]
-          N --> O[Attendance Auto-Sync]
-          O --> P[Route Analytics Dashboard]
-          P --> Q[Incident/Delay Reports]
+flowchart TD
+    A([Transport Setup]) --> B[Create Transport Routes]
+    B --> C[Define Route Stops<br/>Pickup/Dropoff Points]
+    C --> D[Assign Vehicles & Drivers]
+    D --> E[Assign Drivers to Routes]
+    E --> F[Assign Students to Routes]
+    F --> G[Generate Student Passes]
+    G --> H[Notify Parents with Details]
+    
+    H --> I([Daily Operations Start])
+    I --> J[Driver marks Check-in]
+    J --> K[Student Boarding at Stops]
+    K --> L[GPS Tracking]
+    L --> M[Real-time Parent Notifications]
+    M --> N[Arrival at School]
+    N --> O[Attendance Auto-Sync]
+    O --> P[Route Analytics Dashboard]
+    P --> Q[Incident/Delay Reports]
         </div>
       </div>
     </section>
@@ -1073,32 +827,32 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Create Custom Role → Define Permissions → Assign Users → Enforce Access</div>
         <div class="mermaid">
-          flowchart TD
-          A([Admin Dashboard]) --> B[Create Custom Role]
-          B --> C[Define Role Name & Description]
-          C --> D[Select Permissions]
-          D --> E{Permission Categories}
-          E -->|Students| F[Select: Create/Read/Update/Delete]
-          E -->|Teachers| G[Select: Create/Read/Update/Delete]
-          E -->|Results| H[Select: View/Edit/Publish]
-          E -->|Fees| I[Select: View/Collect/Report]
-          E -->|Reports| J[Select: View/Download/Share]
-
-          F --> K[Permission Scope Definition]
-          G --> K
-          H --> K
-          I --> K
-          J --> K
-
-          K --> L{Scope Type?}
-          L -->|Full Access| M[School-wide Permissions]
-          L -->|Limited Access| N[Class/Subject Scoped]
-
-          M --> O[Save Role]
-          N --> O
-          O --> P[Assign Users to Role]
-          P --> Q[User Gets New Permissions]
-          Q --> R([Access Control Enforced<br />on Next Login])
+flowchart TD
+    A([Admin Dashboard]) --> B[Create Custom Role]
+    B --> C[Define Role Name & Description]
+    C --> D[Select Permissions]
+    D --> E{Permission Categories}
+    E -->|Students| F[Select: Create/Read/Update/Delete]
+    E -->|Teachers| G[Select: Create/Read/Update/Delete]
+    E -->|Results| H[Select: View/Edit/Publish]
+    E -->|Fees| I[Select: View/Collect/Report]
+    E -->|Reports| J[Select: View/Download/Share]
+    
+    F --> K[Permission Scope Definition]
+    G --> K
+    H --> K
+    I --> K
+    J --> K
+    
+    K --> L{Scope Type?}
+    L -->|Full Access| M[School-wide Permissions]
+    L -->|Limited Access| N[Class/Subject Scoped]
+    
+    M --> O[Save Role]
+    N --> O
+    O --> P[Assign Users to Role]
+    P --> Q[User Gets New Permissions]
+    Q --> R([Access Control Enforced<br/>on Next Login])
         </div>
       </div>
     </section>
@@ -1113,34 +867,34 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Login → JWT → Permission Check → Audit Log → Access Granted/Denied</div>
         <div class="mermaid">
-          flowchart TD
-          A([User Login]) --> B{User Type?}
-          B -->|Platform Admin| C[Query Master Database]
-          B -->|School User| D[Query Tenant Database]
-
-          C --> E[Verify Email + Password]
-          D --> E
-
-          E --> F{Valid Credentials?}
-          F -->|No| G[Login Failed Log]
-          F -->|Yes| H[Generate JWT Token]
-
-          G --> I[Deny Access]
-          H --> J[Extract Role + Permissions]
-          J --> K[User Requests API/Module]
-          K --> L[JwtAuthGuard Validates Token]
-          L --> M[RolesGuard Checks Role]
-          M --> N[PermissionsGuard Checks Permissions]
-          N --> O[SchoolAccessGuard Validates School]
-          O --> P[ClassAccessGuard Validates Class Access]
-
-          P --> Q{All Guards Pass?}
-          Q -->|Yes| R[Allow Request]
-          Q -->|No| S[Block Request - 403 Forbidden]
-
-          R --> T[Log Activity Event]
-          S --> T
-          T --> U([Complete<br />Audit Trail])
+flowchart TD
+    A([User Login]) --> B{User Type?}
+    B -->|Platform Admin| C[Query Master Database]
+    B -->|School User| D[Query Tenant Database]
+    
+    C --> E[Verify Email + Password]
+    D --> E
+    
+    E --> F{Valid Credentials?}
+    F -->|No| G[Login Failed Log]
+    F -->|Yes| H[Generate JWT Token]
+    
+    G --> I[Deny Access]
+    H --> J[Extract Role + Permissions]
+    J --> K[User Requests API/Module]
+    K --> L[JwtAuthGuard Validates Token]
+    L --> M[RolesGuard Checks Role]
+    M --> N[PermissionsGuard Checks Permissions]
+    N --> O[SchoolAccessGuard Validates School]
+    O --> P[ClassAccessGuard Validates Class Access]
+    
+    P --> Q{All Guards Pass?}
+    Q -->|Yes| R[Allow Request]
+    Q -->|No| S[Block Request - 403 Forbidden]
+    
+    R --> T[Log Activity Event]
+    S --> T
+    T --> U([Complete<br/>Audit Trail])
         </div>
       </div>
     </section>
@@ -1155,37 +909,37 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: User Action → Auto Log → Store → Query → Generate Report</div>
         <div class="mermaid">
-          flowchart TD
-          A([User Performs Action]) --> B{Action Type?}
-          B -->|Create| C[Log: CREATE]
-          B -->|Update| D[Log: UPDATE]
-          B -->|Delete| E[Log: DELETE]
-          B -->|View| F[Log: VIEW]
-          B -->|Download| G[Log: DOWNLOAD]
-
-          C --> H[Audit Interceptor Captures]
-          D --> H
-          E --> H
-          F --> H
-          G --> H
-
-          H --> I[Extract: User, Role,<br />Timestamp, IP, Action]
-          I --> J[Extract: Resource Type,<br />Resource ID, Changes]
-          J --> K[Store in ActivityLogs DB]
-          K --> L([Log Stored])
-
-          L --> M[Admin Queries Logs]
-          M --> N{Query Type?}
-          N -->|By User| O[Show User Activity]
-          N -->|By Resource| P[Show Resource Changes]
-          N -->|By Date Range| Q[Show Timeline]
-          N -->|By Action Type| R[Show Action Summary]
-
-          O --> S[Generate Compliance Report]
-          P --> S
-          Q --> S
-          R --> S
-          S --> T([Audit Report Exported])
+flowchart TD
+    A([User Performs Action]) --> B{Action Type?}
+    B -->|Create| C[Log: CREATE]
+    B -->|Update| D[Log: UPDATE]
+    B -->|Delete| E[Log: DELETE]
+    B -->|View| F[Log: VIEW]
+    B -->|Download| G[Log: DOWNLOAD]
+    
+    C --> H[Audit Interceptor Captures]
+    D --> H
+    E --> H
+    F --> H
+    G --> H
+    
+    H --> I[Extract: User, Role,<br/>Timestamp, IP, Action]
+    I --> J[Extract: Resource Type,<br/>Resource ID, Changes]
+    J --> K[Store in ActivityLogs DB]
+    K --> L([Log Stored])
+    
+    L --> M[Admin Queries Logs]
+    M --> N{Query Type?}
+    N -->|By User| O[Show User Activity]
+    N -->|By Resource| P[Show Resource Changes]
+    N -->|By Date Range| Q[Show Timeline]
+    N -->|By Action Type| R[Show Action Summary]
+    
+    O --> S[Generate Compliance Report]
+    P --> S
+    Q --> S
+    R --> S
+    S --> T([Audit Report Exported])
         </div>
       </div>
     </section>
@@ -1200,27 +954,27 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Recruitment → Profile Setup → Class Assignment → Performance</div>
         <div class="mermaid">
-          flowchart TD
-          A([Teacher Recruitment]) --> B[Create Teacher Profile]
-          B --> C[Enter Qualifications]
-          C --> D[Enter Subject Specialization]
-          D --> E[Upload Documentation]
-          E --> F[Enable Teacher Login]
-          F --> G[Assign Classes & Subjects]
-          G --> H[Define Permissions<br />Based on Role]
-          H --> I([Teacher Account Active])
-
-          I --> J[Teacher Access Portal]
-          J --> K[View Assigned Classes]
-          K --> L[Mark Attendance]
-          K --> M[Enter Marks]
-          K --> N[Post Class Notes]
-          K --> O[Communicate with Parents]
-
-          L --> P[Performance Dashboard]
-          M --> P
-          N --> P
-          O --> P
+flowchart TD
+    A([Teacher Recruitment]) --> B[Create Teacher Profile]
+    B --> C[Enter Qualifications]
+    C --> D[Enter Subject Specialization]
+    D --> E[Upload Documentation]
+    E --> F[Enable Teacher Login]
+    F --> G[Assign Classes & Subjects]
+    G --> H[Define Permissions<br/>Based on Role]
+    H --> I([Teacher Account Active])
+    
+    I --> J[Teacher Access Portal]
+    J --> K[View Assigned Classes]
+    K --> L[Mark Attendance]
+    K --> M[Enter Marks]
+    K --> N[Post Class Notes]
+    K --> O[Communicate with Parents]
+    
+    L --> P[Performance Dashboard]
+    M --> P
+    N --> P
+    O --> P
         </div>
       </div>
     </section>
@@ -1235,38 +989,38 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Parent Signup → Link Student → Access Portal → Track Progress</div>
         <div class="mermaid">
-          flowchart TD
-          A([Parent Registration]) --> B[Enter Email & Phone]
-          B --> C[Create Parent Account]
-          C --> D[Link Child/Children]
-          D --> E[Verify OTP/Email]
-          E --> F([Parent Portal Active])
-
-          F --> G[Dashboard: Student Overview]
-          G --> H[View Attendance Report]
-          G --> I[View Academic Results]
-          G --> J[View Fee Status]
-          G --> K[Check Assignments]
-
-          H --> L[Attendance Alerts]
-          I --> M[Result Notifications]
-          J --> N[Fee Payment Reminders]
-          K --> O[Homework Tracking]
-
-          L --> P[Auto SMS/Email Alert]
-          M --> P
-          N --> P
-          O --> P
-
-          P --> Q[Parent Takes Action]
-          Q --> R{Action Type?}
-          R -->|View Details| S[Drill Down Portal]
-          R -->|Pay Fees| T[Online Payment Gateway]
-          R -->|Message Teacher| U[In-App Messaging]
-
-          S --> V[Reporting Dashboard]
-          T --> V
-          U --> V
+flowchart TD
+    A([Parent Registration]) --> B[Enter Email & Phone]
+    B --> C[Create Parent Account]
+    C --> D[Link Child/Children]
+    D --> E[Verify OTP/Email]
+    E --> F([Parent Portal Active])
+    
+    F --> G[Dashboard: Student Overview]
+    G --> H[View Attendance Report]
+    G --> I[View Academic Results]
+    G --> J[View Fee Status]
+    G --> K[Check Assignments]
+    
+    H --> L[Attendance Alerts]
+    I --> M[Result Notifications]
+    J --> N[Fee Payment Reminders]
+    K --> O[Homework Tracking]
+    
+    L --> P[Auto SMS/Email Alert]
+    M --> P
+    N --> P
+    O --> P
+    
+    P --> Q[Parent Takes Action]
+    Q --> R{Action Type?}
+    R -->|View Details| S[Drill Down Portal]
+    R -->|Pay Fees| T[Online Payment Gateway]
+    R -->|Message Teacher| U[In-App Messaging]
+    
+    S --> V[Reporting Dashboard]
+    T --> V
+    U --> V
         </div>
       </div>
     </section>
@@ -1281,43 +1035,43 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Event Created → Notification Templates → Multi-channel Delivery</div>
         <div class="mermaid">
-          flowchart TD
-          A([School Event Created]) --> B[Event Details Entry]
-          B --> C[Define Event Type]
-          C --> D{Event Type?}
-          D -->|Academic| E[Holiday/Exam/Promotion]
-          D -->|Social| F[Sports/Cultural/Fest]
-          D -->|Administrative| G[Staff Meeting/Circular]
-
-          E --> H[Notification Template]
-          F --> H
-          G --> H
-
-          H --> I[Select Recipients]
-          I --> J{Recipient Group?}
-          J -->|All Students| K[Broadcast All]
-          J -->|Specific Class| L[Broadcast Class]
-          J -->|Parents| M[Broadcast Parents]
-          J -->|Teachers| N[Broadcast Teachers]
-
-          K --> O[Queue Notification]
-          L --> O
-          M --> O
-          N --> O
-
-          O --> P{Delivery Channels}
-          P -->|In-App| Q[Push Notification]
-          P -->|SMS| R[SMS Gateway]
-          P -->|Email| S[Email Service]
-          P -->|WhatsApp| T[WhatsApp API]
-
-          Q --> U[Delivery Status Tracked]
-          R --> U
-          S --> U
-          T --> U
-
-          U --> V[Notification Report]
-          V --> W([Complete<br />Campaign Report])
+flowchart TD
+    A([School Event Created]) --> B[Event Details Entry]
+    B --> C[Define Event Type]
+    C --> D{Event Type?}
+    D -->|Academic| E[Holiday/Exam/Promotion]
+    D -->|Social| F[Sports/Cultural/Fest]
+    D -->|Administrative| G[Staff Meeting/Circular]
+    
+    E --> H[Notification Template]
+    F --> H
+    G --> H
+    
+    H --> I[Select Recipients]
+    I --> J{Recipient Group?}
+    J -->|All Students| K[Broadcast All]
+    J -->|Specific Class| L[Broadcast Class]
+    J -->|Parents| M[Broadcast Parents]
+    J -->|Teachers| N[Broadcast Teachers]
+    
+    K --> O[Queue Notification]
+    L --> O
+    M --> O
+    N --> O
+    
+    O --> P{Delivery Channels}
+    P -->|In-App| Q[Push Notification]
+    P -->|SMS| R[SMS Gateway]
+    P -->|Email| S[Email Service]
+    P -->|WhatsApp| T[WhatsApp API]
+    
+    Q --> U[Delivery Status Tracked]
+    R --> U
+    S --> U
+    T --> U
+    
+    U --> V[Notification Report]
+    V --> W([Complete<br/>Campaign Report])
         </div>
       </div>
     </section>
@@ -1332,45 +1086,45 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Data Aggregation → Report Generation → Visualization → Export</div>
         <div class="mermaid">
-          flowchart TD
-          A([Dashboard Access]) --> B[Select Report Type]
-          B --> C{Report Category}
-          C -->|Academic| D[Results Report]
-          C -->|Attendance| E[Attendance Report]
-          C -->|Financial| F[Fee Collection Report]
-          C -->|Staff| G[Teacher Performance]
-          C -->|Student| H[Student Profile Report]
-
-          D --> I[Query Results DB<br />Aggregate Data]
-          E --> J[Query Attendance DB]
-          F --> K[Query Fees DB]
-          G --> L[Query Teacher DB]
-          H --> M[Query Student DB]
-
-          I --> N[Apply Filters<br />Class/Section/Date]
-          J --> N
-          K --> N
-          L --> N
-          M --> N
-
-          N --> O[Generate Visualization]
-          O --> P{Viz Type?}
-          P -->|Chart| Q[Bar/Line/Pie Chart]
-          P -->|Table| R[Data Table]
-          P -->|Map| S[Geographic Distribution]
-
-          Q --> T[Display on Dashboard]
-          R --> T
-          S --> T
-
-          T --> U{Export?}
-          U -->|PDF| V[PDF Report]
-          U -->|Excel| W[Excel Workbook]
-          U -->|Print| X[Print Output]
-
-          V --> Y([Report Delivered])
-          W --> Y
-          X --> Y
+flowchart TD
+    A([Dashboard Access]) --> B[Select Report Type]
+    B --> C{Report Category}
+    C -->|Academic| D[Results Report]
+    C -->|Attendance| E[Attendance Report]
+    C -->|Financial| F[Fee Collection Report]
+    C -->|Staff| G[Teacher Performance]
+    C -->|Student| H[Student Profile Report]
+    
+    D --> I[Query Results DB<br/>Aggregate Data]
+    E --> J[Query Attendance DB]
+    F --> K[Query Fees DB]
+    G --> L[Query Teacher DB]
+    H --> M[Query Student DB]
+    
+    I --> N[Apply Filters<br/>Class/Section/Date]
+    J --> N
+    K --> N
+    L --> N
+    M --> N
+    
+    N --> O[Generate Visualization]
+    O --> P{Viz Type?}
+    P -->|Chart| Q[Bar/Line/Pie Chart]
+    P -->|Table| R[Data Table]
+    P -->|Map| S[Geographic Distribution]
+    
+    Q --> T[Display on Dashboard]
+    R --> T
+    S --> T
+    
+    T --> U{Export?}
+    U -->|PDF| V[PDF Report]
+    U -->|Excel| W[Excel Workbook]
+    U -->|Print| X[Print Output]
+    
+    V --> Y([Report Delivered])
+    W --> Y
+    X --> Y
         </div>
       </div>
     </section>
@@ -1393,38 +1147,38 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: School Onboarding → Approval → Activation → Deactivation</div>
         <div class="mermaid">
-          flowchart TD
-          A([New School Registration]) --> B[School Details Entry]
-          B --> C[Pending Admin Review]
-          C --> D[Platform Admin Dashboard]
-          D --> E{Approve?}
-          E -->|Reject| F[Send Rejection Email]
-          F --> G[Mark as Rejected]
-          E -->|Approve| H[Create Tenant Database]
-          E -->|Request Info| I[Send Query to School]
-          I --> C
-
-          H --> J[Initialize Subscription]
-          J --> K[Seed Roles & Permissions]
-          K --> L[Generate Admin Credentials]
-          L --> M[Send Welcome Email]
-          M --> N[School Status: Active]
-
-          N --> O[School Admin Login]
-          O --> P[Setup Wizard Starts]
-
-          G --> Q([School Registration Closed])
-          N --> R([School Operational])
-
-          N --> S[Ongoing Monitoring]
-          S --> T{Issues?}
-          T -->|Suspension| U[Suspend School]
-          T -->|Termination| V[Terminate School]
-          T -->|Upgrade Plan| W[Change Subscription]
-
-          U --> X[Disable Student/Teacher Access]
-          V --> Y[Archive All Data]
-          W --> Z[Update Features]
+flowchart TD
+    A([New School Registration]) --> B[School Details Entry]
+    B --> C[Pending Admin Review]
+    C --> D[Platform Admin Dashboard]
+    D --> E{Approve?}
+    E -->|Reject| F[Send Rejection Email]
+    F --> G[Mark as Rejected]
+    E -->|Approve| H[Create Tenant Database]
+    E -->|Request Info| I[Send Query to School]
+    I --> C
+    
+    H --> J[Initialize Subscription]
+    J --> K[Seed Roles & Permissions]
+    K --> L[Generate Admin Credentials]
+    L --> M[Send Welcome Email]
+    M --> N[School Status: Active]
+    
+    N --> O[School Admin Login]
+    O --> P[Setup Wizard Starts]
+    
+    G --> Q([School Registration Closed])
+    N --> R([School Operational])
+    
+    N --> S[Ongoing Monitoring]
+    S --> T{Issues?}
+    T -->|Suspension| U[Suspend School]
+    T -->|Termination| V[Terminate School]
+    T -->|Upgrade Plan| W[Change Subscription]
+    
+    U --> X[Disable Student/Teacher Access]
+    V --> Y[Archive All Data]
+    W --> Z[Update Features]
         </div>
       </div>
     </section>
@@ -1439,44 +1193,44 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Plan Selection → Subscription → Billing → Payment → Renewal</div>
         <div class="mermaid">
-          flowchart TD
-          A([School Registration]) --> B[Select Subscription Plan]
-          B --> C{Plan Type?}
-          C -->|Free Plan| D[100 Students Max]
-          C -->|Premium Plan| E[500 Students Max]
-          C -->|Enterprise Plan| F[Unlimited Students]
-
-          D --> G[Set Features: Basic]
-          E --> H[Set Features: Advanced]
-          F --> I[Set Features: All]
-
-          G --> J[Create Subscription Record]
-          H --> J
-          I --> J
-
-          J --> K[Set Billing Cycle<br />Monthly/Quarterly/Annual]
-          K --> L[Generate First Invoice]
-          L --> M[Payment Due Date Set]
-          M --> N{Payment Mode?}
-          N -->|Auto-Billing| O[Process Payment]
-          N -->|Manual| P[Send Invoice<br />Wait for Payment]
-
-          O --> Q{Payment Successful?}
-          P --> R{Payment Received?}
-          Q -->|Yes| S[Mark Paid]
-          Q -->|No| T[Retry Payment]
-          R -->|Yes| S
-          R -->|No| U[Mark Overdue]
-
-          S --> V[Subscription Active]
-          T --> Q
-          U --> W[Send Payment Reminder]
-          W --> X{Payment?}
-          X -->|Yes| S
-          X -->|No| Y[Suspend Services]
-
-          V --> Z[Next Billing Cycle<br />Auto-Renewal]
-          Z --> L
+flowchart TD
+    A([School Registration]) --> B[Select Subscription Plan]
+    B --> C{Plan Type?}
+    C -->|Free Plan| D[100 Students Max]
+    C -->|Premium Plan| E[500 Students Max]
+    C -->|Enterprise Plan| F[Unlimited Students]
+    
+    D --> G[Set Features: Basic]
+    E --> H[Set Features: Advanced]
+    F --> I[Set Features: All]
+    
+    G --> J[Create Subscription Record]
+    H --> J
+    I --> J
+    
+    J --> K[Set Billing Cycle<br/>Monthly/Quarterly/Annual]
+    K --> L[Generate First Invoice]
+    L --> M[Payment Due Date Set]
+    M --> N{Payment Mode?}
+    N -->|Auto-Billing| O[Process Payment]
+    N -->|Manual| P[Send Invoice<br/>Wait for Payment]
+    
+    O --> Q{Payment Successful?}
+    P --> R{Payment Received?}
+    Q -->|Yes| S[Mark Paid]
+    Q -->|No| T[Retry Payment]
+    R -->|Yes| S
+    R -->|No| U[Mark Overdue]
+    
+    S --> V[Subscription Active]
+    T --> Q
+    U --> W[Send Payment Reminder]
+    W --> X{Payment?}
+    X -->|Yes| S
+    X -->|No| Y[Suspend Services]
+    
+    V --> Z[Next Billing Cycle<br/>Auto-Renewal]
+    Z --> L
         </div>
       </div>
     </section>
@@ -1491,41 +1245,41 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Create User → Assign Role → Set Permissions → Account Active</div>
         <div class="mermaid">
-          flowchart TD
-          A([User Creation Request]) --> B[Enter User Details]
-          B --> C[Email, Phone, Name]
-          C --> D[Set User Type]
-          D --> E{User Type?}
-          E -->|Platform Admin| F[Full System Access]
-          E -->|School Admin| G[School-specific Access]
-          E -->|Principal| H[School Management]
-          E -->|Teacher| I[Class Management]
-          E -->|Student| J[Learning Portal]
-          E -->|Parent| K[Parent Portal]
-
-          F --> L[Assign Roles]
-          G --> L
-          H --> L
-          I --> L
-          J --> L
-          K --> L
-
-          L --> M[Define Permissions]
-          M --> N[Generate Temp Password]
-          N --> O[Send Invitation Email]
-          O --> P[User Completes Signup]
-          P --> Q[Set Permanent Password]
-          Q --> R[Enable 2FA Optional]
-          R --> S[Account Active]
-
-          S --> T[User Login]
-          T --> U[Access Scoped Resources]
-
-          T --> V[Admin Monitoring]
-          V --> W{Action Needed?}
-          W -->|Disable| X[Deactivate Account]
-          W -->|Reset Password| Y[Force Password Reset]
-          W -->|Change Permissions| Z[Update Role/Permissions]
+flowchart TD
+    A([User Creation Request]) --> B[Enter User Details]
+    B --> C[Email, Phone, Name]
+    C --> D[Set User Type]
+    D --> E{User Type?}
+    E -->|Platform Admin| F[Full System Access]
+    E -->|School Admin| G[School-specific Access]
+    E -->|Principal| H[School Management]
+    E -->|Teacher| I[Class Management]
+    E -->|Student| J[Learning Portal]
+    E -->|Parent| K[Parent Portal]
+    
+    F --> L[Assign Roles]
+    G --> L
+    H --> L
+    I --> L
+    J --> L
+    K --> L
+    
+    L --> M[Define Permissions]
+    M --> N[Generate Temp Password]
+    N --> O[Send Invitation Email]
+    O --> P[User Completes Signup]
+    P --> Q[Set Permanent Password]
+    Q --> R[Enable 2FA Optional]
+    R --> S[Account Active]
+    
+    S --> T[User Login]
+    T --> U[Access Scoped Resources]
+    
+    T --> V[Admin Monitoring]
+    V --> W{Action Needed?}
+    W -->|Disable| X[Deactivate Account]
+    W -->|Reset Password| Y[Force Password Reset]
+    W -->|Change Permissions| Z[Update Role/Permissions]
         </div>
       </div>
     </section>
@@ -1540,52 +1294,52 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Access Settings → Configure Features → Save → Apply Changes</div>
         <div class="mermaid">
-          flowchart TD
-          A([Admin Settings Panel]) --> B[Academic Settings]
-          A --> C[Notification Settings]
-          A --> D[Payment Settings]
-          A --> E[Portal Settings]
-          A --> F[Security Settings]
-
-          B --> G[Academic Year Start/End]
-          B --> H[Grading System]
-          B --> I[Working Days]
-
-          C --> J[Enable/Disable Channels]
-          C --> K[Set Notification Templates]
-          C --> L[Configure Reminders]
-
-          D --> M[Payment Gateway Config]
-          D --> N[Fee Structure Templates]
-          D --> O[Late Fee Rules]
-
-          E --> P[Portal Features Toggle]
-          E --> Q[Student Portal Config]
-          E --> R[Parent Portal Config]
-
-          F --> S[Password Policy]
-          F --> T[Login Attempt Limits]
-          F --> U[Session Timeout]
-
-          G --> V[Save Settings]
-          H --> V
-          I --> V
-          J --> V
-          K --> V
-          L --> V
-          M --> V
-          N --> V
-          O --> V
-          P --> V
-          Q --> V
-          R --> V
-          S --> V
-          T --> V
-          U --> V
-
-          V --> W[Apply Changes]
-          W --> X[Update All Modules]
-          X --> Y([Settings Active<br />New Config Effective])
+flowchart TD
+    A([Admin Settings Panel]) --> B[Academic Settings]
+    A --> C[Notification Settings]
+    A --> D[Payment Settings]
+    A --> E[Portal Settings]
+    A --> F[Security Settings]
+    
+    B --> G[Academic Year Start/End]
+    B --> H[Grading System]
+    B --> I[Working Days]
+    
+    C --> J[Enable/Disable Channels]
+    C --> K[Set Notification Templates]
+    C --> L[Configure Reminders]
+    
+    D --> M[Payment Gateway Config]
+    D --> N[Fee Structure Templates]
+    D --> O[Late Fee Rules]
+    
+    E --> P[Portal Features Toggle]
+    E --> Q[Student Portal Config]
+    E --> R[Parent Portal Config]
+    
+    F --> S[Password Policy]
+    F --> T[Login Attempt Limits]
+    F --> U[Session Timeout]
+    
+    G --> V[Save Settings]
+    H --> V
+    I --> V
+    J --> V
+    K --> V
+    L --> V
+    M --> V
+    N --> V
+    O --> V
+    P --> V
+    Q --> V
+    R --> V
+    S --> V
+    T --> V
+    U --> V
+    
+    V --> W[Apply Changes]
+    W --> X[Update All Modules]
+    X --> Y([Settings Active<br/>New Config Effective])
         </div>
       </div>
     </section>
@@ -1600,39 +1354,42 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Real-time Data → KPI Calculation → Visualization → Alerts</div>
         <div class="mermaid">
-          flowchart TD
-          A([Dashboard Loaded]) --> B[Fetch Real-time Data]
-          B --> C[Query Student DB<br />Count Active]
-          B --> D[Query Fees DB<br />Calculate Revenue]
-          B --> E[Query Attendance DB<br />Calculate %]
-          B --> F[Query Results DB<br />Calculate Pass %]
-
-          C --> G[Calculate KPIs]
-          D --> G
-          E --> G
-          F --> G
-
-          G --> H{KPI Thresholds}
-          H -->|Attendance <75%| I[Alert: Low Attendance] H -->|Fees <80% Collected| J[Alert: Pending Dues] H -->
-              |Results <70%| K[Alert: Academic Concern] I --> L[Display KPI Cards]
-                J --> L
-                K --> L
-
-                L --> M[Chart Visualizations]
-                M --> N[Show Trends]
-                N --> O[Student Distribution]
-                O --> P[Fee Collection Graph]
-                P --> Q[Attendance Timeline]
-                Q --> R[Academic Performance Chart]
-
-                R --> S{User Role?}
-                S -->|Principal| T[Full School Dashboard]
-                S -->|Teacher| U[Class-Level Dashboard]
-                S -->|Admin| V[Platform Dashboard]
-
-                T --> W([Dashboard Complete<br />Real-time Insights])
-                U --> W
-                V --> W
+flowchart TD
+    A([Dashboard Loaded]) --> B[Fetch Real-time Data]
+    B --> C[Query Student DB<br/>Count Active]
+    B --> D[Query Fees DB<br/>Calculate Revenue]
+    B --> E[Query Attendance DB<br/>Calculate %]
+    B --> F[Query Results DB<br/>Calculate Pass %]
+    
+    C --> G[Calculate KPIs]
+    D --> G
+    E --> G
+    F --> G
+    
+    G --> H{KPI Thresholds}
+    H -->|Attendance <75%| I[Alert: Low Attendance]
+    H -->|Fees <80% Collected| J[Alert: Pending Dues]
+    H -->|Results <70%| K[Alert: Academic Concern]
+    
+    I --> L[Display KPI Cards]
+    J --> L
+    K --> L
+    
+    L --> M[Chart Visualizations]
+    M --> N[Show Trends]
+    N --> O[Student Distribution]
+    O --> P[Fee Collection Graph]
+    P --> Q[Attendance Timeline]
+    Q --> R[Academic Performance Chart]
+    
+    R --> S{User Role?}
+    S -->|Principal| T[Full School Dashboard]
+    S -->|Teacher| U[Class-Level Dashboard]
+    S -->|Admin| V[Platform Dashboard]
+    
+    T --> W([Dashboard Complete<br/>Real-time Insights])
+    U --> W
+    V --> W
         </div>
       </div>
     </section>
@@ -1655,39 +1412,39 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Backup Schedule → Backup Execution → Storage → Restore</div>
         <div class="mermaid">
-          flowchart TD
-          A([Backup Service]) --> B[Daily Backup Scheduled]
-          B --> C[Backup Master DB]
-          B --> D[Backup All Tenant DBs]
-
-          C --> E[Export Data Snapshot]
-          D --> E
-
-          E --> F[Encrypt Backup]
-          F --> G[Store Locally]
-          F --> H[Store in Cloud S3]
-
-          G --> I[Backup Verification]
-          H --> I
-
-          I --> J{Integrity Check}
-          J -->|Pass| K[Mark Backup Valid]
-          J -->|Fail| L[Alert Admin<br />Retry Backup]
-
-          K --> M[Retention Policy]
-          M --> N{Age}
-          N -->|7 days| O[Keep All Daily]
-          N -->|30 days| P[Keep Weekly]
-          N -->|365 days| Q[Keep Monthly]
-          N -->|Beyond| R[Delete Old Backups]
-
-          L --> I
-
-          S([Data Loss/Incident]) --> T[Incident Report]
-          T --> U[Identify Recovery Point]
-          U --> V[Restore from Backup]
-          V --> W[Verify Data Integrity]
-          W --> X([Restore Complete])
+flowchart TD
+    A([Backup Service]) --> B[Daily Backup Scheduled]
+    B --> C[Backup Master DB]
+    B --> D[Backup All Tenant DBs]
+    
+    C --> E[Export Data Snapshot]
+    D --> E
+    
+    E --> F[Encrypt Backup]
+    F --> G[Store Locally]
+    F --> H[Store in Cloud S3]
+    
+    G --> I[Backup Verification]
+    H --> I
+    
+    I --> J{Integrity Check}
+    J -->|Pass| K[Mark Backup Valid]
+    J -->|Fail| L[Alert Admin<br/>Retry Backup]
+    
+    K --> M[Retention Policy]
+    M --> N{Age}
+    N -->|7 days| O[Keep All Daily]
+    N -->|30 days| P[Keep Weekly]
+    N -->|365 days| Q[Keep Monthly]
+    N -->|Beyond| R[Delete Old Backups]
+    
+    L --> I
+    
+    S([Data Loss/Incident]) --> T[Incident Report]
+    T --> U[Identify Recovery Point]
+    U --> V[Restore from Backup]
+    V --> W[Verify Data Integrity]
+    W --> X([Restore Complete])
         </div>
       </div>
     </section>
@@ -1702,37 +1459,37 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Privacy Request → Verification → Data Access/Erasure → Completion</div>
         <div class="mermaid">
-          flowchart TD
-          A([Data Subject Request]) --> B{Request Type?}
-          B -->|Data Access| C[Request Personal Data]
-          B -->|Data Erasure| D[Right to be Forgotten]
-          B -->|Data Portability| E[Export Data in Standard Format]
-
-          C --> F[Verify Request Identity]
-          D --> F
-          E --> F
-
-          F --> G{Verified?}
-          G -->|No| H[Deny Request<br />Ask for Proof]
-          G -->|Yes| I[Process Request]
-
-          I --> J[Query All Data]
-          J --> K[Collect Personal Information]
-
-          K --> L{Request Type?}
-          L -->|Access| M[Generate Data Export]
-          L -->|Erasure| N[Anonymize Records]
-          L -->|Portability| O[Export Portable Format]
-
-          M --> P[Review for PII]
-          N --> P
-          O --> P
-
-          P --> Q[Redact Sensitive Info<br />Where Applicable]
-          Q --> R[Send Response<br />via Secure Channel]
-
-          R --> S([Request Completed<br />Logged for Audit])
-          H --> S
+flowchart TD
+    A([Data Subject Request]) --> B{Request Type?}
+    B -->|Data Access| C[Request Personal Data]
+    B -->|Data Erasure| D[Right to be Forgotten]
+    B -->|Data Portability| E[Export Data in Standard Format]
+    
+    C --> F[Verify Request Identity]
+    D --> F
+    E --> F
+    
+    F --> G{Verified?}
+    G -->|No| H[Deny Request<br/>Ask for Proof]
+    G -->|Yes| I[Process Request]
+    
+    I --> J[Query All Data]
+    J --> K[Collect Personal Information]
+    
+    K --> L{Request Type?}
+    L -->|Access| M[Generate Data Export]
+    L -->|Erasure| N[Anonymize Records]
+    L -->|Portability| O[Export Portable Format]
+    
+    M --> P[Review for PII]
+    N --> P
+    O --> P
+    
+    P --> Q[Redact Sensitive Info<br/>Where Applicable]
+    Q --> R[Send Response<br/>via Secure Channel]
+    
+    R --> S([Request Completed<br/>Logged for Audit])
+    H --> S
         </div>
       </div>
     </section>
@@ -1747,33 +1504,33 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: School Network → Consolidated Reports → Cross-School Analytics</div>
         <div class="mermaid">
-          flowchart TD
-          A([Organization Admin]) --> B[Manage School Network]
-          B --> C[Link Multiple Schools]
-          C --> D[Configure School Group]
-          D --> E[Set Reporting Hierarchy]
-
-          E --> F([Access Network Dashboard])
-          F --> G[Consolidated KPIs]
-          G --> H[Total Students Across Schools]
-          G --> I[Total Revenue Across Schools]
-          G --> J[Average Performance Metrics]
-
-          H --> K[Comparative Analytics]
-          I --> K
-          J --> K
-
-          K --> L[School Performance Ranking]
-          L --> M[Identify Best Practices]
-          L --> N[Benchmark Schools]
-
-          M --> O[Share Insights]
-          N --> O
-
-          O --> P[Generate Network Report]
-          P --> Q[Export Consolidated Data]
-
-          Q --> R([Network Analytics Complete])
+flowchart TD
+    A([Organization Admin]) --> B[Manage School Network]
+    B --> C[Link Multiple Schools]
+    C --> D[Configure School Group]
+    D --> E[Set Reporting Hierarchy]
+    
+    E --> F([Access Network Dashboard])
+    F --> G[Consolidated KPIs]
+    G --> H[Total Students Across Schools]
+    G --> I[Total Revenue Across Schools]
+    G --> J[Average Performance Metrics]
+    
+    H --> K[Comparative Analytics]
+    I --> K
+    J --> K
+    
+    K --> L[School Performance Ranking]
+    L --> M[Identify Best Practices]
+    L --> N[Benchmark Schools]
+    
+    M --> O[Share Insights]
+    N --> O
+    
+    O --> P[Generate Network Report]
+    P --> Q[Export Consolidated Data]
+    
+    Q --> R([Network Analytics Complete])
         </div>
       </div>
     </section>
@@ -1788,41 +1545,41 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: API Request → Auth → Processing → Webhook Notification</div>
         <div class="mermaid">
-          flowchart TD
-          A([External System]) --> B[API Request<br />REST Endpoint]
-          B --> C[Include API Key]
-          C --> D[API Gateway]
-          D --> E[Verify API Key]
-          E --> F{Valid?}
-          F -->|No| G[403 Unauthorized]
-          F -->|Yes| H[Route to Service]
-
-          G --> I[Log Failed Attempt]
-          H --> J{Request Type?}
-
-          J -->|GET| K[Fetch Data]
-          J -->|POST| L[Create Resource]
-          J -->|PUT| M[Update Resource]
-          J -->|DELETE| N[Delete Resource]
-
-          K --> O[Process Request]
-          L --> O
-          M --> O
-          N --> O
-
-          O --> P[Validate Request]
-          P --> Q{Valid?}
-          Q -->|Yes| R[Execute Action]
-          Q -->|No| S[Return Error]
-
-          R --> T[Return JSON Response]
-          S --> T
-
-          T --> U[Send Webhook<br />to External System]
-          U --> V[Log API Transaction]
-          V --> W([API Call Complete])
-
-          I --> W
+flowchart TD
+    A([External System]) --> B[API Request<br/>REST Endpoint]
+    B --> C[Include API Key]
+    C --> D[API Gateway]
+    D --> E[Verify API Key]
+    E --> F{Valid?}
+    F -->|No| G[403 Unauthorized]
+    F -->|Yes| H[Route to Service]
+    
+    G --> I[Log Failed Attempt]
+    H --> J{Request Type?}
+    
+    J -->|GET| K[Fetch Data]
+    J -->|POST| L[Create Resource]
+    J -->|PUT| M[Update Resource]
+    J -->|DELETE| N[Delete Resource]
+    
+    K --> O[Process Request]
+    L --> O
+    M --> O
+    N --> O
+    
+    O --> P[Validate Request]
+    P --> Q{Valid?}
+    Q -->|Yes| R[Execute Action]
+    Q -->|No| S[Return Error]
+    
+    R --> T[Return JSON Response]
+    S --> T
+    
+    T --> U[Send Webhook<br/>to External System]
+    U --> V[Log API Transaction]
+    V --> W([API Call Complete])
+    
+    I --> W
         </div>
       </div>
     </section>
@@ -1837,55 +1594,55 @@ Free/Premium/Enterprise"]
       <div class="flow-box">
         <div class="flow-title">Flowchart: Master Database → Multi-tenant Architecture → Module Orchestration</div>
         <div class="mermaid">
-          flowchart TB
-          subgraph MASTER["Master Database (Platform-Wide)"]
-          MA["Schools Registry"]
-          MB["Platform Admins"]
-          MC["Subscriptions"]
-          MD["Audit Logs (Global)"]
-          end
-
-          subgraph TENANT["Tenant Database (Per-School)"]
-          TA["Student Module"]
-          TB["Teacher Module"]
-          TC["Academic Module"]
-          TD["Finance Module"]
-          TE["Operations Module"]
-          TF["Communication Module"]
-          end
-
-          subgraph CORE["Core Services"]
-          CA["Authentication"]
-          CB["Authorization (RBAC)"]
-          CC["Multi-Tenancy Engine"]
-          CD["Logging & Audit"]
-          end
-
-          subgraph MODULES["28 Feature Modules"]
-          M1["Auth & Users"]
-          M2["Schools & Subscriptions"]
-          M3["Academic Years, Classes, Sections"]
-          M4["Students, Teachers, Parents"]
-          M5["Enrollments & Assignments"]
-          M6["Exams, Results, Subjects"]
-          M7["Attendance, Timetable"]
-          M8["Fees, Payments, Receipts"]
-          M9["Promotions, Transfers"]
-          M10["Transport, Events"]
-          M11["Roles, Permissions"]
-          M12["Notifications, Messaging"]
-          M13["Reports, Analytics, Dashboard"]
-          M14["Settings, Activity Logs"]
-          end
-
-          MASTER --> CC
-          CC --> TENANT
-          CC --> CORE
-          CORE --> MODULES
-          TENANT --> MODULES
-
-          MODULES -->|Data Flow| D["Multi-tenant<br />MongoDB<br />Instances"]
-          D -->|Isolated Data| TENANT
+flowchart TB
+    subgraph MASTER["Master Database (Platform-Wide)"]
+        MA["Schools Registry"]
+        MB["Platform Admins"]
+        MC["Subscriptions"]
+        MD["Audit Logs (Global)"]
+    end
+    
+    subgraph TENANT["Tenant Database (Per-School)"]
+        TA["Student Module"]
+        TB["Teacher Module"]
+        TC["Academic Module"]
+        TD["Finance Module"]
+        TE["Operations Module"]
+        TF["Communication Module"]
+    end
+    
+    subgraph CORE["Core Services"]
+        CA["Authentication"]
+        CB["Authorization (RBAC)"]
+        CC["Multi-Tenancy Engine"]
+        CD["Logging & Audit"]
+    end
+    
+    subgraph MODULES["28 Feature Modules"]
+        M1["Auth & Users"]
+        M2["Schools & Subscriptions"]
+        M3["Academic Years, Classes, Sections"]
+        M4["Students, Teachers, Parents"]
+        M5["Enrollments & Assignments"]
+        M6["Exams, Results, Subjects"]
+        M7["Attendance, Timetable"]
+        M8["Fees, Payments, Receipts"]
+        M9["Promotions, Transfers"]
+        M10["Transport, Events"]
+        M11["Roles, Permissions"]
+        M12["Notifications, Messaging"]
+        M13["Reports, Analytics, Dashboard"]
+        M14["Settings, Activity Logs"]
+    end
+    
+    MASTER --> CC
+    CC --> TENANT
+    CC --> CORE
+    CORE --> MODULES
+    TENANT --> MODULES
+    
+    MODULES -->|Data Flow| D["Multi-tenant<br/>MongoDB<br/>Instances"]
+    D -->|Isolated Data| TENANT
         </div>
       </div>
     </section>
@@ -1903,17 +1660,5 @@ Free/Premium/Enterprise"]
     </footer>
 
   </div>
-
-  <script>
-function toggleMenu(){
-  const menu = document.getElementById("mobileMenu");
-
-  menu.style.display =
-    menu.style.display === "flex"
-      ? "none"
-      : "flex";
-}
-</script>
 </body>
-
 </html>

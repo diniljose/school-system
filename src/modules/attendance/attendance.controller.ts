@@ -230,6 +230,35 @@ export class AttendanceController {
     return this.attendanceService.getStudentAttendance(studentId, query, tenantContext);
   }
 
+  @Get('class/:classId/roster')
+  @RequirePermissions('attendance:view')
+  @ApiOperation({ summary: 'Get the paginated student roster for attendance' })
+  @ApiParam({ name: 'classId', description: 'Class ID' })
+  @ApiQuery({ name: 'section', required: false, description: 'Section name' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async getClassRoster(
+    @Param('classId') classId: string,
+    @Query('section') section: string,
+    @Query('page') page: string,
+    @Query('limit') limit: string,
+    @CurrentUser('schoolId') schoolId: string,
+    @Req() req: Request,
+  ) {
+    const tenantContext = {
+      schoolCode: (req as any).user?.schoolCode,
+      isTenantUser: (req as any).user?.isTenantUser,
+    };
+    return this.attendanceService.getClassRoster(
+      classId,
+      section || undefined,
+      Number(page) || 1,
+      Number(limit) || 200,
+      schoolId,
+      tenantContext,
+    );
+  }
+
   @Get('class/:classId')
   @RequirePermissions('attendance:view')
   @ApiOperation({ summary: 'Get class attendance for a specific date' })
