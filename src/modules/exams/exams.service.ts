@@ -10,6 +10,7 @@ import { Class, ClassDocument } from '../../database/schemas/class.schema';
 import {
   Subject,
   SubjectDocument,
+  AssessmentComponent,
 } from '../../database/schemas/subject.schema';
 import {
   Student,
@@ -83,6 +84,20 @@ export class ExamsService {
     return this.subjectModel;
   }
 
+  private getAssessmentComponents(
+    subject: SubjectDocument | undefined,
+    classId: string,
+  ): AssessmentComponent[] {
+    const classScheme = subject?.classAssessmentSchemes?.find(
+      (scheme) => scheme.class.toString() === classId,
+    );
+    return (
+      classScheme?.components ||
+      subject?.assessmentScheme?.components ||
+      []
+    );
+  }
+
   async create(createExamDto: CreateExamDto, schoolId: string, context?: TenantContext) {
     const startDate = new Date(createExamDto.startDate);
     const endDate = new Date(createExamDto.endDate);
@@ -138,19 +153,23 @@ export class ExamsService {
         : [];
       
       const classMap = new Map(classes.map(c => [c._id.toString(), c.name]));
-      const subjectMap = new Map(subjects.map(s => [s._id.toString(), s.name]));
+      const subjectMap = new Map(subjects.map(s => [s._id.toString(), s]));
 
       examData.schedule = createExamDto.schedule.map((item) => ({
         class: item.class ? new Types.ObjectId(item.class) : null,
         className: classMap.get(item.class) || '',
         section: item.section || null,
         subject: item.subject ? new Types.ObjectId(item.subject) : null,
-        subjectName: subjectMap.get(item.subject) || '',
+        subjectName: subjectMap.get(item.subject)?.name || '',
         date: new Date(item.date),
         startTime: item.startTime,
         endTime: item.endTime,
         maxMarks: item.maxMarks,
         passingMarks: item.passingMarks,
+        assessmentComponents: this.getAssessmentComponents(
+          subjectMap.get(item.subject),
+          item.class,
+        ),
         room: item.room || '',
         instructions: item.instructions || '',
         status: item.status || 'scheduled',
@@ -476,6 +495,10 @@ export class ExamsService {
       endTime: scheduleDto.endTime,
       maxMarks: scheduleDto.maxMarks,
       passingMarks: scheduleDto.passingMarks,
+      assessmentComponents: this.getAssessmentComponents(
+        subjectDoc || undefined,
+        scheduleDto.class,
+      ),
       room: scheduleDto.room || '',
       instructions: scheduleDto.instructions || '',
       status: scheduleDto.status || 'scheduled',

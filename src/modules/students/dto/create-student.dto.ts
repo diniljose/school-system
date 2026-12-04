@@ -10,6 +10,7 @@ import {
   IsObject,
   MinLength,
   MaxLength,
+  IsMongoId,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { StudentStatus } from '../../../common/enums/student-status.enum';
@@ -119,7 +120,7 @@ export class CreateStudentDto {
   // Fields that frontend sends for class assignment
   @ApiPropertyOptional({ description: 'Current class ID' })
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   currentClass?: string;
 
   @ApiPropertyOptional({ description: 'Current section' })
@@ -129,7 +130,7 @@ export class CreateStudentDto {
 
   @ApiPropertyOptional({ description: 'Current academic year ID' })
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   currentAcademicYear?: string;
 
   @ApiPropertyOptional({ description: 'Roll number' })

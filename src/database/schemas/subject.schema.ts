@@ -14,6 +14,61 @@ export enum SubjectType {
   SPORTS = 'sports',
 }
 
+export enum AssessmentComponentCategory {
+  THEORY = 'theory',
+  ASSIGNMENT = 'assignment',
+  LAB = 'lab',
+  INTERNAL = 'internal',
+  EXTERNAL = 'external',
+  OTHER = 'other',
+}
+
+@Schema({ _id: false })
+export class AssessmentComponent {
+  @Prop({ required: true, trim: true })
+  name: string;
+
+  @Prop({
+    type: String,
+    enum: AssessmentComponentCategory,
+    default: AssessmentComponentCategory.OTHER,
+  })
+  category: AssessmentComponentCategory;
+
+  @Prop({ required: true, min: 0 })
+  maxMarks: number;
+}
+
+export const AssessmentComponentSchema =
+  SchemaFactory.createForClass(AssessmentComponent);
+
+@Schema({ _id: false })
+export class ClassAssessmentScheme {
+  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  class: Types.ObjectId;
+
+  @Prop({ type: [AssessmentComponentSchema], required: true })
+  components: AssessmentComponent[];
+
+  @Prop({ required: true, min: 0 })
+  passingMarks: number;
+}
+
+export const ClassAssessmentSchemeSchema =
+  SchemaFactory.createForClass(ClassAssessmentScheme);
+
+@Schema({ _id: false })
+export class AssessmentScheme {
+  @Prop({ type: [AssessmentComponentSchema], required: true })
+  components: AssessmentComponent[];
+
+  @Prop({ required: true, min: 0 })
+  passingMarks: number;
+}
+
+export const AssessmentSchemeSchema =
+  SchemaFactory.createForClass(AssessmentScheme);
+
 @Schema({ timestamps: true })
 export class Subject {
   @Prop({ type: Types.ObjectId, ref: 'School', required: true })
@@ -58,6 +113,12 @@ export class Subject {
   @Prop({ default: 0 })
   externalMarks: number;
 
+  @Prop({ type: AssessmentSchemeSchema })
+  assessmentScheme?: AssessmentScheme;
+
+  @Prop({ type: [ClassAssessmentSchemeSchema], default: [] })
+  classAssessmentSchemes: ClassAssessmentScheme[];
+
   @Prop({ type: Object })
   gradingScheme: {
     A: { min: number; max: number; gpa: number };
@@ -97,6 +158,7 @@ export class Subject {
 
 export const SubjectSchema = SchemaFactory.createForClass(Subject);
 
+SubjectSchema.index({ 'classAssessmentSchemes.class': 1 });
 SubjectSchema.index({ school: 1, code: 1 }, { unique: true });
 SubjectSchema.index({ school: 1, name: 1 });
 SubjectSchema.index({ school: 1, type: 1 });

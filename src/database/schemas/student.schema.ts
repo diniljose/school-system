@@ -132,3 +132,4 @@ export const StudentSchema = SchemaFactory.createForClass(Student);
 StudentSchema.index({ school: 1, admissionNumber: 1 }, { unique: true });
 StudentSchema.index({ school: 1, currentClass: 1 });
 StudentSchema.index({ school: 1, status: 1 });
+StudentSchema.index({ currentClass: 1, status: 1, currentSection: 1 });

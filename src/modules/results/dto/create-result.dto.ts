@@ -31,6 +31,13 @@ class SubjectResultDto {
   @Min(0)
   obtainedMarks: number;
 
+  @ApiPropertyOptional({ type: [Object] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ResultComponentMarkDto)
+  componentMarks?: ResultComponentMarkDto[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -45,6 +52,25 @@ class SubjectResultDto {
   @IsOptional()
   @IsBoolean()
   isPassed?: boolean;
+}
+
+class ResultComponentMarkDto {
+  @ApiProperty()
+  @IsNotEmpty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  maxMarks: number;
+
+  @ApiProperty()
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  obtainedMarks: number;
 }
 
 export class CreateResultDto {

@@ -136,18 +136,13 @@ describe('ResultsService result entry', () => {
     }));
     studentModel.findOne = jest.fn().mockResolvedValue(null);
     const studentQuery = {
-      select: jest.fn().mockReturnThis(),
+      project: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),
-      exec: jest.fn().mockImplementation(() => {
-        const filter = studentModel.find.mock.calls.slice(-1)[0][0];
-        return Promise.resolve(storedStudents.filter((student) =>
-          student.currentClass.toString() === filter.currentClass.toString() &&
-          filter.status.$in.includes(student.status) &&
-          student.currentSection === filter.currentSection,
-        ));
-      }),
+      toArray: jest.fn().mockImplementation(() => Promise.resolve(storedStudents)),
     };
-    studentModel.find = jest.fn().mockReturnValue(studentQuery);
+    studentModel.collection = {
+      find: jest.fn().mockReturnValue(studentQuery),
+    };
     const tenantDatabaseService = {
       getTenantModel: jest.fn().mockResolvedValue(studentModel),
     };
@@ -217,10 +212,17 @@ describe('ResultsService result entry', () => {
       'TEST',
       'Student',
     );
-    expect(studentModel.find).toHaveBeenCalledWith({
-      currentClass: classId,
-      status: { $in: ['active', 'enrolled'] },
-      currentSection: 'A',
+    expect(studentModel.collection.find).toHaveBeenCalledWith({
+      $and: expect.arrayContaining([
+        {
+          $or: [
+            { currentClass: classId },
+            { currentClass: classId.toString() },
+          ],
+        },
+        { status: { $in: ['active', 'enrolled'] } },
+        { currentSection: 'A' },
+      ]),
     });
     expect(storedStudents[0].currentClass.toString()).toBe(classId.toString());
     expect(entry.totalStudents).toBe(1);
@@ -262,15 +264,17 @@ describe('ResultsService result entry', () => {
     const examId = new Types.ObjectId();
     const classId = new Types.ObjectId();
     const studentQuery = {
-      select: jest.fn().mockReturnThis(),
+      project: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),
-      exec: jest.fn().mockResolvedValue([]),
+      toArray: jest.fn().mockResolvedValue([]),
     };
     const resultQuery = {
       exec: jest.fn().mockResolvedValue([]),
     };
     const studentModel = {
-      find: jest.fn().mockReturnValue(studentQuery),
+      collection: {
+        find: jest.fn().mockReturnValue(studentQuery),
+      },
     };
     const service = createService(
       studentModel,
@@ -292,5 +296,178 @@ describe('ResultsService result entry', () => {
 
     expect(entry.students).toEqual([]);
     expect(entry.totalStudents).toBe(0);
+  });
+
+  it('finds legacy students with string-valued school and class references', async () => {
+    const examId = new Types.ObjectId();
+    const classId = new Types.ObjectId();
+    const studentId = new Types.ObjectId();
+    const legacyStudent = {
+      _id: studentId,
+      school: new Types.ObjectId().toString(),
+      currentClass: classId.toString(),
+      currentSection: 'A',
+      status: 'active',
+      firstName: 'Legacy',
+      lastName: 'Student',
+      admissionNumber: 'ADM-LEGACY',
+    };
+    const cursor = {
+      project: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      toArray: jest.fn().mockResolvedValue([legacyStudent]),
+    };
+    const studentModel = {
+      collection: { find: jest.fn().mockReturnValue(cursor) },
+    };
+    const resultModel = {
+      find: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue([]),
+      }),
+    };
+    const service = createService(
+      studentModel,
+      resultModel,
+      {
+        findById: jest.fn().mockResolvedValue({
+          _id: examId,
+          schedule: [{
+            class: classId,
+            section: null,
+            subject: new Types.ObjectId(),
+            maxMarks: 100,
+            passingMarks: 40,
+          }],
+        }),
+      },
+    );
+
+    const entry = await service.getStudentsForResultEntry(
+      examId.toString(),
+      classId.toString(),
+      'all',
+      legacyStudent.school,
+    );
+
+    expect(entry.students).toHaveLength(1);
+    expect(entry.students[0].studentId).toBe(studentId);
+    expect(studentModel.collection.find).toHaveBeenCalledWith({
+      $and: expect.arrayContaining([
+        {
+          $or: [
+            { currentClass: classId },
+            { currentClass: classId.toString() },
+          ],
+        },
+        {
+          $or: [
+            { school: new Types.ObjectId(legacyStudent.school) },
+            { school: legacyStudent.school },
+          ],
+        },
+      ]),
+    });
+  });
+
+  it('stores component scores and their aggregate mark', async () => {
+    const examId = new Types.ObjectId();
+    const classId = new Types.ObjectId();
+    const subjectId = new Types.ObjectId();
+    const studentId = new Types.ObjectId();
+    const enteredBy = new Types.ObjectId();
+    const savedResults: any[] = [];
+    const resultModel: any = jest.fn().mockImplementation((data) => ({
+      ...data,
+      _id: new Types.ObjectId(),
+      save: jest.fn(async function (this: any) {
+        savedResults.push(this);
+        return this;
+      }),
+    }));
+    resultModel.findOne = jest.fn().mockResolvedValue(null);
+    const examModel = {
+      findById: jest.fn().mockResolvedValue({
+        _id: examId,
+        schedule: [{
+          class: classId,
+          section: 'A',
+          subject: subjectId,
+          maxMarks: 100,
+          passingMarks: 40,
+          assessmentComponents: [
+            { name: 'Written', category: 'theory', maxMarks: 70 },
+            { name: 'Assignment', category: 'assignment', maxMarks: 30 },
+          ],
+        }],
+      }),
+    };
+    const service = createService(
+      {},
+      resultModel,
+      examModel,
+      {},
+      { findOne: jest.fn().mockResolvedValue(null) },
+    );
+
+    const response = await service.bulkEnterMarks(
+      examId.toString(),
+      classId.toString(),
+      'A',
+      new Types.ObjectId().toString(),
+      [{
+        studentId: studentId.toString(),
+        subjects: [{
+          subjectId: subjectId.toString(),
+          obtainedMarks: 0,
+          componentMarks: [
+            { name: 'Written', obtainedMarks: 60 },
+            { name: 'Assignment', obtainedMarks: 20 },
+          ],
+        }],
+      }],
+      new Types.ObjectId().toString(),
+      enteredBy.toString(),
+    );
+
+    expect(response.success).toBe(1);
+    expect(savedResults[0].subjects[0].obtainedMarks).toBe(80);
+    expect(savedResults[0].subjects[0].componentMarks).toEqual([
+      {
+        name: 'Written',
+        category: 'theory',
+        maxMarks: 70,
+        obtainedMarks: 60,
+      },
+      {
+        name: 'Assignment',
+        category: 'assignment',
+        maxMarks: 30,
+        obtainedMarks: 20,
+      },
+    ]);
+
+    const invalidResponse = await service.bulkEnterMarks(
+      examId.toString(),
+      classId.toString(),
+      'A',
+      new Types.ObjectId().toString(),
+      [{
+        studentId: studentId.toString(),
+        subjects: [{
+          subjectId: subjectId.toString(),
+          obtainedMarks: 0,
+          componentMarks: [
+            { name: 'Written', obtainedMarks: 60 },
+            { name: 'Assignment', obtainedMarks: 31 },
+          ],
+        }],
+      }],
+      new Types.ObjectId().toString(),
+      enteredBy.toString(),
+    );
+
+    expect(invalidResponse.failed).toBe(1);
+    expect(invalidResponse.errors[0].error).toContain('Assignment');
+    expect(savedResults).toHaveLength(1);
   });
 });

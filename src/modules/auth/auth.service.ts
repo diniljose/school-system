@@ -18,7 +18,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { UsersService } from '../users/users.service';
 import { SchoolsService } from '../schools/schools.service';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
@@ -670,7 +670,7 @@ export class AuthService {
       lastName: dto.lastName,
       dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
       gender: dto.gender,
-      currentClass: dto.classId,
+      currentClass: new Types.ObjectId(dto.classId),
       currentSection: finalSection || undefined,
       status: StudentStatus.PENDING_APPROVAL,
       contact: {

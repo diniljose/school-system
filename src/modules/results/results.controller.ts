@@ -403,6 +403,16 @@ export class ResultsController {
                   properties: {
                     subjectId: { type: 'string' },
                     obtainedMarks: { type: 'number' },
+                    componentMarks: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          name: { type: 'string' },
+                          obtainedMarks: { type: 'number' },
+                        },
+                      },
+                    },
                   },
                 },
               },
@@ -420,7 +430,14 @@ export class ResultsController {
       classId: string;
       section: string;
       academicYearId: string;
-      marks: { studentId: string; subjects: { subjectId: string; obtainedMarks: number }[] }[];
+      marks: {
+        studentId: string;
+        subjects: {
+          subjectId: string;
+          obtainedMarks: number;
+          componentMarks?: { name: string; obtainedMarks: number }[];
+        }[];
+      }[];
     },
     @CurrentUser('school') schoolId: string,
     @CurrentUser('id') userId: string,

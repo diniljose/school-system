@@ -487,6 +487,10 @@ export class ClassesService {
     if (subject) {
       subject.classes =
         subject.classes?.filter((c) => c.toString() !== id) || [];
+      subject.classAssessmentSchemes =
+        subject.classAssessmentSchemes?.filter(
+          (scheme) => scheme.class.toString() !== id,
+        ) || [];
       await subject.save();
     }
 

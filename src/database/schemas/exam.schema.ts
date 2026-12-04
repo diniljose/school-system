@@ -1,5 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import {
+  AssessmentComponent,
+  AssessmentComponentSchema,
+} from './subject.schema';
 
 export type ExamDocument = Exam & Document;
 
@@ -37,6 +41,9 @@ export class ExamScheduleItem {
 
   @Prop({ required: true, default: 40 })
   passingMarks: number;
+
+  @Prop({ type: [AssessmentComponentSchema], default: [] })
+  assessmentComponents: AssessmentComponent[];
 
   @Prop()
   room?: string;

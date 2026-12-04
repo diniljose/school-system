@@ -896,6 +896,15 @@ export class ResultsService {
             date: s.date,
             maxMarks: s.maxMarks,
             passingMarks: s.passingMarks,
+            assessmentComponents:
+              Math.abs(
+                (s.assessmentComponents || []).reduce(
+                  (total, component) => total + component.maxMarks,
+                  0,
+                ) - s.maxMarks,
+              ) < 0.001
+                ? s.assessmentComponents || []
+                : [],
             status: s.status,
           });
           return acc;
@@ -954,26 +963,52 @@ export class ResultsService {
       maxMarks: s.maxMarks,
       passingMarks: s.passingMarks,
       date: s.date,
+      assessmentComponents:
+        Math.abs(
+          (s.assessmentComponents || []).reduce(
+            (total, component) => total + component.maxMarks,
+            0,
+          ) - s.maxMarks,
+        ) < 0.001
+          ? s.assessmentComponents || []
+          : [],
     }));
 
     // Get students by class and section
     const studentModel = await this.getStudentModel(context);
-    const studentFilter: any = {
-      currentClass: new Types.ObjectId(classId),
-      status: { $in: ['active', 'enrolled'] },
-    };
+    const classObjectId = new Types.ObjectId(classId);
+    const studentConditions: any[] = [
+      {
+        $or: [
+          { currentClass: classObjectId },
+          { currentClass: classId },
+        ],
+      },
+      { status: { $in: ['active', 'enrolled'] } },
+    ];
     if (!context?.isTenantUser) {
-      studentFilter.school = new Types.ObjectId(schoolId);
+      studentConditions.push({
+        $or: [
+          { school: new Types.ObjectId(schoolId) },
+          { school: schoolId },
+        ],
+      });
     }
     if (section && section !== 'all') {
-      studentFilter.currentSection = section;
+      studentConditions.push({ currentSection: section });
     }
 
-    const students = await studentModel
-      .find(studentFilter)
-      .select('firstName lastName admissionNumber rollNumber photo')
+    const students = await studentModel.collection
+      .find({ $and: studentConditions })
+      .project({
+        firstName: 1,
+        lastName: 1,
+        admissionNumber: 1,
+        rollNumber: 1,
+        photo: 1,
+      })
       .sort({ rollNumber: 1, firstName: 1 })
-      .exec();
+      .toArray();
 
     // Get existing results for these students
     const existingResults = await this.resultModel
@@ -998,6 +1033,15 @@ export class ResultsService {
         return {
           ...sub,
           obtainedMarks: subjectResult?.obtainedMarks ?? null,
+          assessmentComponents: sub.assessmentComponents.map((component) => ({
+            name: component.name,
+            category: component.category,
+            maxMarks: component.maxMarks,
+            obtainedMarks:
+              subjectResult?.componentMarks?.find(
+                (mark) => mark.name === component.name,
+              )?.obtainedMarks ?? null,
+          })),
           grade: subjectResult?.grade || '',
           isPassed: subjectResult?.isPassed ?? null,
         };
@@ -1045,7 +1089,11 @@ export class ResultsService {
     academicYearId: string,
     marksData: {
       studentId: string;
-      subjects: { subjectId: string; obtainedMarks: number }[];
+      subjects: {
+        subjectId: string;
+        obtainedMarks: number;
+        componentMarks?: { name: string; obtainedMarks: number }[];
+      }[];
     }[],
     schoolId: string,
     enteredBy: string,
@@ -1070,7 +1118,11 @@ export class ResultsService {
     const scheduleMap = new Map(
       scheduleItems.map((s) => [
         s.subject?.toString(),
-        { maxMarks: s.maxMarks, passingMarks: s.passingMarks },
+        {
+          maxMarks: s.maxMarks,
+          passingMarks: s.passingMarks,
+          assessmentComponents: s.assessmentComponents || [],
+        },
       ]),
     );
 
@@ -1095,14 +1147,58 @@ export class ResultsService {
           const schedule = scheduleMap.get(sub.subjectId);
           const maxMarks = schedule?.maxMarks || 100;
           const passingMarks = schedule?.passingMarks || 40;
-          const percentage = maxMarks > 0 ? (sub.obtainedMarks / maxMarks) * 100 : 0;
+          let obtainedMarks = sub.obtainedMarks;
+          let componentMarks:
+            | { name: string; category: string; maxMarks: number; obtainedMarks: number }[]
+            | undefined;
+
+          if (schedule?.assessmentComponents.length) {
+            componentMarks = schedule.assessmentComponents.map((component) => {
+              const mark = sub.componentMarks?.find(
+                (entryMark) => entryMark.name === component.name,
+              );
+              if (
+                !mark ||
+                !Number.isFinite(mark.obtainedMarks) ||
+                mark.obtainedMarks < 0 ||
+                mark.obtainedMarks > component.maxMarks
+              ) {
+                throw new BadRequestException(
+                  `Marks for ${component.name} must be between 0 and ${component.maxMarks}`,
+                );
+              }
+              return {
+                name: component.name,
+                category: component.category,
+                maxMarks: component.maxMarks,
+                obtainedMarks: mark.obtainedMarks,
+              };
+            });
+            obtainedMarks = componentMarks.reduce(
+              (total, component) => total + component.obtainedMarks,
+              0,
+            );
+          }
+
+          if (
+            !Number.isFinite(obtainedMarks) ||
+            obtainedMarks < 0 ||
+            obtainedMarks > maxMarks
+          ) {
+            throw new BadRequestException(
+              `Marks for this subject must be between 0 and ${maxMarks}`,
+            );
+          }
+
+          const percentage = maxMarks > 0 ? (obtainedMarks / maxMarks) * 100 : 0;
           const grade = this.calculateGradeFromPercentage(percentage, settings);
-          const isPassed = sub.obtainedMarks >= passingMarks;
+          const isPassed = obtainedMarks >= passingMarks;
 
           return {
             subject: new Types.ObjectId(sub.subjectId),
             maxMarks,
-            obtainedMarks: sub.obtainedMarks,
+            obtainedMarks,
+            componentMarks,
             grade,
             isPassed,
             remarks: '',

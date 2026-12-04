@@ -11,9 +11,13 @@ import {
   ValidateNested,
   IsObject,
   Min,
+  ArrayMinSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { SubjectType } from '../../../database/schemas/subject.schema';
+import {
+  AssessmentComponentCategory,
+  SubjectType,
+} from '../../../database/schemas/subject.schema';
 
 class GradeSchemeDto {
   @ApiProperty() @IsNotEmpty() @IsNumber() min: number;
@@ -27,6 +31,45 @@ class GradingSchemeDto {
   @ApiPropertyOptional() @IsOptional() @ValidateNested() @Type(() => GradeSchemeDto) C?: GradeSchemeDto;
   @ApiPropertyOptional() @IsOptional() @ValidateNested() @Type(() => GradeSchemeDto) D?: GradeSchemeDto;
   @ApiPropertyOptional() @IsOptional() @ValidateNested() @Type(() => GradeSchemeDto) F?: GradeSchemeDto;
+}
+
+class AssessmentComponentDto {
+  @ApiProperty({ example: 'Written exam' })
+  @IsNotEmpty()
+  @IsString()
+  name: string;
+
+  @ApiPropertyOptional({ enum: AssessmentComponentCategory })
+  @IsOptional()
+  @IsEnum(AssessmentComponentCategory)
+  category?: AssessmentComponentCategory;
+
+  @ApiProperty({ example: 70 })
+  @IsNumber()
+  @Min(0)
+  @Type(() => Number)
+  maxMarks: number;
+}
+
+class AssessmentSchemeDto {
+  @ApiProperty({ type: [AssessmentComponentDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => AssessmentComponentDto)
+  components: AssessmentComponentDto[];
+
+  @ApiProperty({ example: 35 })
+  @IsNumber()
+  @Min(0)
+  @Type(() => Number)
+  passingMarks: number;
+}
+
+class ClassAssessmentSchemeDto extends AssessmentSchemeDto {
+  @ApiProperty({ description: 'Class this custom assessment applies to' })
+  @IsMongoId()
+  classId: string;
 }
 
 export class CreateSubjectDto {
@@ -47,7 +90,7 @@ export class CreateSubjectDto {
   @IsString()
   type?: string;
 
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() classes?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsMongoId({ each: true }) classes?: string[];
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() teachers?: string[];
 
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Type(() => Number) credits?: number;
@@ -57,6 +100,19 @@ export class CreateSubjectDto {
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Type(() => Number) practicalMarks?: number;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Type(() => Number) internalMarks?: number;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Type(() => Number) externalMarks?: number;
+
+  @ApiPropertyOptional({ type: AssessmentSchemeDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AssessmentSchemeDto)
+  assessmentScheme?: AssessmentSchemeDto;
+
+  @ApiPropertyOptional({ type: [ClassAssessmentSchemeDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ClassAssessmentSchemeDto)
+  classAssessmentSchemes?: ClassAssessmentSchemeDto[];
 
   @ApiPropertyOptional({ type: GradingSchemeDto })
   @IsOptional()

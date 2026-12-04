@@ -110,7 +110,7 @@ export class StudentsService {
 
     const filter: any = { admissionNumber: createStudentDto.admissionNumber };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const existing = await model.findOne(filter);
@@ -119,9 +119,20 @@ export class StudentsService {
       throw new BadRequestException('Admission number already exists');
     }
 
-    const studentData: any = { ...createStudentDto };
-    // Always set school - required by schema
-    studentData.school = schoolId;
+    const studentData: any = {
+      ...createStudentDto,
+      school: new Types.ObjectId(schoolId),
+    };
+    if (createStudentDto.currentClass) {
+      studentData.currentClass = new Types.ObjectId(
+        createStudentDto.currentClass,
+      );
+    }
+    if (createStudentDto.currentAcademicYear) {
+      studentData.currentAcademicYear = new Types.ObjectId(
+        createStudentDto.currentAcademicYear,
+      );
+    }
 
     const student = new model(studentData);
     const saved = await student.save();
@@ -152,7 +163,7 @@ export class StudentsService {
     const query: any = {};
 
     if (!context?.isTenantUser) {
-      query.school = schoolId;
+      query.school = new Types.ObjectId(schoolId);
     }
 
     if (filters.classId) {
@@ -213,7 +224,7 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { _id: id };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const student = await model
@@ -238,7 +249,7 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { admissionNumber };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const student = await model.findOne(filter);
@@ -260,15 +271,30 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { _id: id };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     // Get previous data for audit log
     const previousStudent = await model.findOne(filter).lean();
 
+    const updateData: Record<string, any> = { ...updateStudentDto };
+    if (updateStudentDto.currentClass) {
+      updateData.currentClass = new Types.ObjectId(
+        updateStudentDto.currentClass,
+      );
+    }
+    if (updateStudentDto.currentAcademicYear) {
+      updateData.currentAcademicYear = new Types.ObjectId(
+        updateStudentDto.currentAcademicYear,
+      );
+    }
+    if (schoolId) {
+      updateData.school = new Types.ObjectId(schoolId);
+    }
+
     const student = await model.findOneAndUpdate(
       filter,
-      { $set: updateStudentDto },
+      { $set: updateData },
       { new: true },
     );
 
@@ -313,7 +339,7 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { _id: id };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const student = await model.findOneAndUpdate(
@@ -352,17 +378,19 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { _id: studentId };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const student = await model.findOneAndUpdate(
       filter,
       {
         $set: {
-          currentClass: assignClassDto.classId,
+          currentClass: new Types.ObjectId(assignClassDto.classId),
           currentSection: assignClassDto.section,
           rollNumber: assignClassDto.rollNumber,
-          currentAcademicYear: assignClassDto.academicYearId,
+          currentAcademicYear: new Types.ObjectId(
+            assignClassDto.academicYearId,
+          ),
         },
       },
       { new: true },
@@ -379,7 +407,7 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const baseFilter: any = {};
     if (!context?.isTenantUser) {
-      baseFilter.school = schoolId;
+      baseFilter.school = new Types.ObjectId(schoolId);
     }
 
     const total = await model.countDocuments(baseFilter);
@@ -496,7 +524,7 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { _id: studentId };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const student = await model
@@ -527,7 +555,7 @@ export class StudentsService {
     const model = await this.getStudentModel(context);
     const filter: any = { _id: studentId };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const student = await model
@@ -603,7 +631,7 @@ export class StudentsService {
 
     const filter: any = { admissionNumber: { $regex: `^${prefix}` } };
     if (!context?.isTenantUser) {
-      filter.school = schoolId;
+      filter.school = new Types.ObjectId(schoolId);
     }
 
     const lastStudent = await model

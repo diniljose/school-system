@@ -232,8 +232,14 @@ export class SubjectsController {
     status: 200,
     description: 'Subjects for class retrieved successfully',
   })
-  async getSubjectsByClass(@Param('classId') classId: string) {
-    return this.subjectsService.getSubjectsByClass(classId);
+  async getSubjectsByClass(
+    @Param('classId') classId: string,
+    @Req() req: Request,
+  ) {
+    return this.subjectsService.getSubjectsByClass(classId, {
+      schoolCode: (req as any).user?.schoolCode,
+      isTenantUser: (req as any).user?.isTenantUser,
+    });
   }
 
   @Get('by-teacher/:teacherId')

@@ -25,6 +25,12 @@ export class Result {
     subject: Types.ObjectId;
     maxMarks: number;
     obtainedMarks: number;
+    componentMarks?: {
+      name: string;
+      category: string;
+      maxMarks: number;
+      obtainedMarks: number;
+    }[];
     grade: string;
     remarks: string;
     isPassed: boolean;

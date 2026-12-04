@@ -10,6 +10,7 @@ import { Model, Types } from 'mongoose';
 import {
   Subject,
   SubjectDocument,
+  AssessmentComponentCategory,
 } from '../../database/schemas/subject.schema';
 import { Class, ClassDocument } from '../../database/schemas/class.schema';
 import {
@@ -76,6 +77,175 @@ export class SubjectsService {
     return this.teacherModel;
   }
 
+  private validateAssessmentScheme(
+    scheme: { components: { name: string; category?: AssessmentComponentCategory; maxMarks: number }[]; passingMarks: number },
+    label: string,
+  ) {
+    const components = scheme.components.map((component) => ({
+      name: component.name.trim(),
+      category: component.category || AssessmentComponentCategory.OTHER,
+      maxMarks: Number(component.maxMarks),
+    }));
+    const totalMarks = components.reduce(
+      (total, component) => total + component.maxMarks,
+      0,
+    );
+    const names = components.map((component) => component.name.toLowerCase());
+
+    if (
+      components.some(
+        (component) =>
+          !component.name ||
+          !Number.isFinite(component.maxMarks) ||
+          component.maxMarks < 0,
+      ) ||
+      new Set(names).size !== names.length ||
+      !Number.isFinite(Number(scheme.passingMarks)) ||
+      scheme.passingMarks < 0 ||
+      scheme.passingMarks > totalMarks ||
+      totalMarks <= 0
+    ) {
+      throw new BadRequestException(
+        `${label} must have unique component names, a positive total, and passing marks within the total`,
+      );
+    }
+
+    return {
+      components,
+      passingMarks: Number(scheme.passingMarks),
+      maxMarks: totalMarks,
+    };
+  }
+
+  private async validateClassAssignments(
+    classIds: string[],
+    schoolId: string,
+    context?: TenantContext,
+  ): Promise<void> {
+    const uniqueIds = [...new Set(classIds)];
+    if (uniqueIds.length !== classIds.length) {
+      throw new BadRequestException('A class can only be selected once');
+    }
+    if (uniqueIds.some((id) => !Types.ObjectId.isValid(id))) {
+      throw new BadRequestException('One or more class IDs are invalid');
+    }
+    if (!uniqueIds.length) {
+      return;
+    }
+
+    const classModel = await this.getClassModel(context);
+    const classes = await classModel
+      .find({ _id: { $in: uniqueIds.map((id) => new Types.ObjectId(id)) } })
+      .select('_id school')
+      .exec();
+
+    if (classes.length !== uniqueIds.length) {
+      throw new BadRequestException('One or more selected classes were not found');
+    }
+    if (
+      !context?.isTenantUser &&
+      classes.some((classEntity) => classEntity.school?.toString() !== schoolId)
+    ) {
+      throw new BadRequestException(
+        'Subjects can only be assigned to classes in the same school',
+      );
+    }
+  }
+
+  private prepareAssessmentSettings(
+    assessmentScheme: CreateSubjectDto['assessmentScheme'],
+    classAssessmentSchemes: CreateSubjectDto['classAssessmentSchemes'] | undefined,
+    classIds: string[],
+    existingSchemes: Subject['classAssessmentSchemes'] = [],
+  ): Partial<Subject> {
+    const overrides = classAssessmentSchemes
+      ? classAssessmentSchemes.map((override) => ({
+          classId: override.classId,
+          components: override.components,
+          passingMarks: override.passingMarks,
+        }))
+      : (existingSchemes || []).map((override) => ({
+          classId: override.class.toString(),
+          components: override.components,
+          passingMarks: override.passingMarks,
+        }));
+
+    if (
+      classAssessmentSchemes &&
+      overrides.some((override) => !classIds.includes(override.classId))
+    ) {
+      throw new BadRequestException(
+        'Custom assessment setups can only be saved for classes assigned to this subject',
+      );
+    }
+
+    const usedClassIds = new Set<string>();
+    const normalizedOverrides = overrides
+      .filter((override) => classIds.includes(override.classId))
+      .map((override) => {
+        if (usedClassIds.has(override.classId)) {
+          throw new BadRequestException(
+            'Only one custom assessment setup is allowed per class',
+          );
+        }
+        usedClassIds.add(override.classId);
+        const scheme = this.validateAssessmentScheme(
+          override,
+          'Class assessment setup',
+        );
+        return {
+          class: new Types.ObjectId(override.classId),
+          components: scheme.components,
+          passingMarks: scheme.passingMarks,
+        };
+      });
+
+    const result: Partial<Subject> = {
+      classAssessmentSchemes: normalizedOverrides,
+    };
+    if (assessmentScheme) {
+      const scheme = this.validateAssessmentScheme(
+        assessmentScheme,
+        'Default assessment setup',
+      );
+      result.assessmentScheme = {
+        components: scheme.components,
+        passingMarks: scheme.passingMarks,
+      };
+      result.maxMarks = scheme.maxMarks;
+      result.passingMarks = scheme.passingMarks;
+    }
+    return result;
+  }
+
+  private async syncSubjectClasses(
+    subjectId: Types.ObjectId,
+    previousClassIds: string[],
+    nextClassIds: string[],
+    context?: TenantContext,
+  ): Promise<void> {
+    const previous = new Set(previousClassIds);
+    const next = new Set(nextClassIds);
+    const added = [...next].filter((id) => !previous.has(id));
+    const removed = [...previous].filter((id) => !next.has(id));
+    const classModel = await this.getClassModel(context);
+
+    await Promise.all([
+      added.length
+        ? classModel.updateMany(
+            { _id: { $in: added.map((id) => new Types.ObjectId(id)) } },
+            { $addToSet: { subjects: subjectId } },
+          )
+        : Promise.resolve(),
+      removed.length
+        ? classModel.updateMany(
+            { _id: { $in: removed.map((id) => new Types.ObjectId(id)) } },
+            { $pull: { subjects: subjectId } },
+          )
+        : Promise.resolve(),
+    ]);
+  }
+
   async create(
     createSubjectDto: CreateSubjectDto,
     schoolId: string,
@@ -96,9 +266,21 @@ export class SubjectsService {
         throw new ConflictException('Subject with this code already exists');
       }
 
+      const classIds = createSubjectDto.classes || [];
+      await this.validateClassAssignments(classIds, schoolId, context);
+      const {
+        assessmentScheme,
+        classAssessmentSchemes,
+        ...subjectFields
+      } = createSubjectDto;
       const subjectData: any = {
-        ...createSubjectDto,
-        classes: createSubjectDto.classes?.map((id) => new Types.ObjectId(id)),
+        ...subjectFields,
+        ...this.prepareAssessmentSettings(
+          assessmentScheme,
+          classAssessmentSchemes,
+          classIds,
+        ),
+        classes: classIds.map((id) => new Types.ObjectId(id)),
         teachers: createSubjectDto.teachers?.map(
           (id) => new Types.ObjectId(id),
         ),
@@ -108,6 +290,12 @@ export class SubjectsService {
 
       const newSubject = new subjectModel(subjectData);
       await newSubject.save();
+      await this.syncSubjectClasses(
+        newSubject._id,
+        [],
+        classIds,
+        context,
+      );
 
       // Log activity (non-blocking)
       if (userId) {
@@ -124,7 +312,10 @@ export class SubjectsService {
 
       return newSubject;
     } catch (error) {
-      if (error instanceof ConflictException) {
+      if (
+        error instanceof ConflictException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
       throw new BadRequestException(
@@ -264,12 +455,28 @@ export class SubjectsService {
       }
     }
 
-    const updateData: any = { ...updateSubjectDto };
+    const nextClassIds = updateSubjectDto.classes
+      ? updateSubjectDto.classes
+      : (subject.classes || []).map((id) => id.toString());
+    await this.validateClassAssignments(nextClassIds, schoolId, context);
+
+    const {
+      assessmentScheme,
+      classAssessmentSchemes,
+      ...subjectFields
+    } = updateSubjectDto;
+    const updateData: any = {
+      ...subjectFields,
+      ...this.prepareAssessmentSettings(
+        assessmentScheme,
+        classAssessmentSchemes,
+        nextClassIds,
+        subject.classAssessmentSchemes,
+      ),
+    };
 
     if (updateSubjectDto.classes) {
-      updateData.classes = updateSubjectDto.classes.map(
-        (id) => new Types.ObjectId(id),
-      );
+      updateData.classes = nextClassIds.map((id) => new Types.ObjectId(id));
     }
 
     if (updateSubjectDto.teachers) {
@@ -283,6 +490,15 @@ export class SubjectsService {
       .populate('classes', 'name grade')
       .populate('teachers', 'firstName lastName employeeId')
       .exec();
+
+    if (updateSubjectDto.classes) {
+      await this.syncSubjectClasses(
+        subject._id,
+        (subject.classes || []).map((id) => id.toString()),
+        nextClassIds,
+        context,
+      );
+    }
 
     // Log activity (non-blocking)
     this.logger.debug(`Activity logging: userId=${userId}, will log=${!!userId}`);
@@ -423,7 +639,10 @@ export class SubjectsService {
     const classObjectId = new Types.ObjectId(classId);
 
     await subjectModel.findByIdAndUpdate(subjectId, {
-      $pull: { classes: classObjectId },
+      $pull: {
+        classes: classObjectId,
+        classAssessmentSchemes: { class: classObjectId },
+      },
     });
 
     await classModel.findByIdAndUpdate(classId, {
@@ -526,7 +745,26 @@ export class SubjectsService {
       .sort({ name: 1 })
       .exec();
 
-    return subjects;
+    return subjects.map((subject) => {
+      const result = subject.toObject() as Subject;
+      const classScheme = (result.classAssessmentSchemes || []).find(
+        (scheme) => scheme.class.toString() === classId,
+      );
+      const scheme = classScheme || result.assessmentScheme;
+      if (!scheme) {
+        return result;
+      }
+
+      return {
+        ...result,
+        assessmentScheme: scheme,
+        maxMarks: scheme.components.reduce(
+          (total, component) => total + component.maxMarks,
+          0,
+        ),
+        passingMarks: scheme.passingMarks,
+      } as Subject;
+    });
   }
 
   async getSubjectsByTeacher(teacherId: string, context?: TenantContext): Promise<Subject[]> {
