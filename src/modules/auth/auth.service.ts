@@ -268,6 +268,7 @@ export class AuthService {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
+        roleCode: user.roleCode,
         permissions: permissions,
         school: schoolInfo,
       },
@@ -282,9 +283,13 @@ export class AuthService {
     // If from tenant DB, also get role-based permissions
     if (isFromTenantDb && school?.code) {
       try {
-        const rolePermissions = await this.tenantDatabaseService.getRolePermissions(school.code, user.role);
-        // Merge user-specific permissions with role permissions
-        permissions = [...new Set([...permissions, ...rolePermissions])];
+        const roleCode = user.roleCode || user.role;
+        const rolePermissions = await this.tenantDatabaseService.getRolePermissions(school.code, roleCode);
+        // A custom role replaces the base enum role; its permissions must not
+        // accidentally inherit the broader built-in teacher permissions.
+        permissions = user.roleCode
+          ? rolePermissions
+          : [...new Set([...permissions, ...rolePermissions])];
       } catch (error) {
         this.logger.debug(`Could not fetch role permissions: ${error.message}`);
       }
@@ -348,6 +353,7 @@ export class AuthService {
       firstName: user.firstName,
       lastName: user.lastName,
       role: user.role,
+      roleCode: user.roleCode,
       permissions: permissions,
       school: schoolInfo,
       isActive: user.isActive,
@@ -1499,7 +1505,7 @@ export class AuthService {
     }
 
     // Determine role - default to 'teacher' if no specific role provided
-    const roleCode = teacherDoc.metadata?.roleCode || 'teacher';
+    const roleCode = teacherDoc.metadata?.roleCode || teacherDoc.roleCode || 'teacher';
     const role = roleCode === 'class_teacher' ? UserRole.CLASS_TEACHER : UserRole.TEACHER;
 
     const user = await UserModel.create({
@@ -1508,6 +1514,7 @@ export class AuthService {
       firstName: teacherDoc.firstName,
       lastName: teacherDoc.lastName,
       role,
+      roleCode,
       school: schoolId,
       isActive: true,
     });

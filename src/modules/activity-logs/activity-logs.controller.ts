@@ -14,6 +14,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { ActivityLogsService, UserContext } from './activity-logs.service';
 import { ActivityLoggerService } from './activity-logger.service';
 import { QueryActivityLogDto, CreateActivityLogDto, ActivityLogStatsDto } from './dto';
@@ -39,7 +41,7 @@ interface RequestWithUser {
 }
 
 @Controller('activity-logs')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ActivityLogsController {
   private readonly logger = new Logger(ActivityLogsController.name);
   
@@ -53,6 +55,7 @@ export class ActivityLogsController {
    * Creates a test entry and returns the result
    */
   @Get('debug-test')
+  @RequirePermissions('activity-log:create')
   async debugTest(@Req() req: RequestWithUser) {
     this.logger.debug('Debug test endpoint called');
     this.logger.debug(`User: ${JSON.stringify(req.user)}`);
@@ -107,6 +110,7 @@ export class ActivityLogsController {
    * Access: All authenticated users (filtered by role)
    */
   @Get()
+  @RequirePermissions('activity-log:view')
   async findAll(
     @Query() query: QueryActivityLogDto,
     @Req() req: RequestWithUser,
@@ -125,6 +129,7 @@ export class ActivityLogsController {
    * Access: All authenticated users (filtered by role)
    */
   @Get('recent')
+  @RequirePermissions('activity-log:view')
   async getRecentActivities(
     @Query('limit') limit: number = 10,
     @Req() req: RequestWithUser,
@@ -143,6 +148,7 @@ export class ActivityLogsController {
    * Access: All authenticated users (stats filtered by role)
    */
   @Get('stats')
+  @RequirePermissions('activity-log:view')
   async getStats(
     @Query() query: ActivityLogStatsDto,
     @Req() req: RequestWithUser,
@@ -166,6 +172,7 @@ export class ActivityLogsController {
    * Access: All authenticated users
    */
   @Get('filter-options')
+  @RequirePermissions('activity-log:view')
   async getFilterOptions(@Req() req: RequestWithUser) {
     const userContext = this.buildUserContext(req);
     const tenantContext = {
@@ -181,6 +188,7 @@ export class ActivityLogsController {
    * Access: All authenticated users (if they have permission to view)
    */
   @Get(':id')
+  @RequirePermissions('activity-log:view')
   async findOne(
     @Param('id') id: string,
     @Req() req: RequestWithUser,
@@ -199,6 +207,7 @@ export class ActivityLogsController {
    * Access: Used internally by services
    */
   @Post()
+  @RequirePermissions('activity-log:create')
   async create(
     @Body() dto: CreateActivityLogDto,
     @Req() req: RequestWithUser,

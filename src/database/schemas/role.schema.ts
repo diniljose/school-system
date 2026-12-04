@@ -82,6 +82,8 @@ export const DEFAULT_SCHOOL_ROLES = [
       'academic-year:create', 'academic-year:view', 'academic-year:update', 'academic-year:delete',
       // Reports
       'report:view', 'report:export',
+      // Activity logs
+      'activity-log:create', 'activity-log:view', 'activity-log:export',
       // Settings
       'settings:view', 'settings:update',
       // Notifications
@@ -140,6 +142,8 @@ export const DEFAULT_SCHOOL_ROLES = [
       'academic-year:view', 'academic-year:create', 'academic-year:update',
       // Reports
       'report:view', 'report:export',
+      // Activity logs
+      'activity-log:view', 'activity-log:export',
       // Settings
       'settings:view', 'settings:update',
       // Notifications
@@ -197,6 +201,8 @@ export const DEFAULT_SCHOOL_ROLES = [
       'academic-year:view', 'academic-year:create', 'academic-year:update',
       // Reports
       'report:view', 'report:export',
+      // Activity logs
+      'activity-log:view',
       // Settings
       'settings:view',
       // Notifications
@@ -374,6 +380,8 @@ export const ALL_PERMISSIONS = [
   'academic-year:create', 'academic-year:view', 'academic-year:update', 'academic-year:delete',
   // Reports
   'report:view', 'report:export',
+  // Activity logs
+  'activity-log:create', 'activity-log:view', 'activity-log:export',
   // Settings
   'settings:view', 'settings:update',
   // Notifications

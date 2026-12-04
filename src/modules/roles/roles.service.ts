@@ -161,7 +161,7 @@ export const PERMISSION_MODULES = [
     code: 'activity-log',
     name: 'Activity Logs',
     description: 'View system activity and audit logs',
-    permissions: ['activity-log:view', 'activity-log:export'],
+    permissions: ['activity-log:create', 'activity-log:view', 'activity-log:export'],
   },
 ];
 
