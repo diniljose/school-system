@@ -81,6 +81,30 @@ export class ResultsService {
     return this.subjectModel;
   }
 
+  private async getResultModel(
+    context?: TenantContext,
+  ): Promise<Model<ResultDocument>> {
+    if (context?.isTenantUser && context?.schoolCode) {
+      return this.tenantDatabaseService.getTenantModel<ResultDocument>(
+        context.schoolCode,
+        'Result',
+      );
+    }
+    return this.resultModel;
+  }
+
+  private async getExamModel(
+    context?: TenantContext,
+  ): Promise<Model<ExamDocument>> {
+    if (context?.isTenantUser && context?.schoolCode) {
+      return this.tenantDatabaseService.getTenantModel<ExamDocument>(
+        context.schoolCode,
+        'Exam',
+      );
+    }
+    return this.examModel;
+  }
+
   async create(
     createResultDto: CreateResultDto,
     schoolId: string,
@@ -88,7 +112,8 @@ export class ResultsService {
     context?: TenantContext,
   ) {
     try {
-      const existingResult = await this.resultModel.findOne({
+      const ResultModel = await this.getResultModel(context);
+      const existingResult = await ResultModel.findOne({
         school: new Types.ObjectId(schoolId),
         exam: new Types.ObjectId(createResultDto.exam),
         student: new Types.ObjectId(createResultDto.student),
@@ -102,8 +127,9 @@ export class ResultsService {
 
       // Use tenant-aware model for students
       const studentModel = await this.getStudentModel(context);
+      const examModel = await this.getExamModel(context);
       const [exam, student] = await Promise.all([
-        this.examModel.findById(createResultDto.exam),
+        examModel.findById(createResultDto.exam),
         studentModel.findById(createResultDto.student),
       ]);
 
@@ -149,7 +175,7 @@ export class ResultsService {
         enteredBy: new Types.ObjectId(enteredBy),
       };
 
-      const newResult = new this.resultModel(resultData);
+      const newResult = new ResultModel(resultData);
       await newResult.save();
 
       return newResult;
@@ -170,10 +196,11 @@ export class ResultsService {
     resultsArray: CreateResultDto[],
     schoolId: string,
     enteredBy: string,
+    context?: TenantContext,
   ) {
     const promises = resultsArray.map(async (resultDto, index) => {
       try {
-        const result = await this.create(resultDto, schoolId, enteredBy);
+        const result = await this.create(resultDto, schoolId, enteredBy, context);
         return { success: true, result, index };
       } catch (error) {
         return {
@@ -259,42 +286,68 @@ export class ResultsService {
       filter.isPublished = isPublished;
     }
 
-    const [results, total] = await Promise.all([
-      this.resultModel
-        .find(filter)
+    const ResultModel = await this.getResultModel(context);
+    let resultQuery = ResultModel.find(filter);
+    if (!(context?.isTenantUser && context?.schoolCode)) {
+      resultQuery = resultQuery
         .populate('exam', 'name examType')
-        .populate('subjects.subject', 'name code')
+        .populate('subjects.subject', 'name code');
+    }
+    const [results, total] = await Promise.all([
+      resultQuery
         .sort({ percentage: -1 })
         .skip(skip)
         .limit(limit)
         .lean()
         .exec(),
-      this.resultModel.countDocuments(filter),
+      ResultModel.countDocuments(filter),
     ]);
 
     // Manually populate student and class from tenant database
     if (context?.isTenantUser && context?.schoolCode && results.length > 0) {
       const studentModel = await this.getStudentModel(context);
       const classModel = await this.getClassModel(context);
+      const examModel = await this.getExamModel(context);
+      const subjectModel = await this.getSubjectModel(context);
 
       // Get unique student and class IDs
-      const studentIds = [...new Set(results.map((r: any) => r.student?.toString()).filter(Boolean))];
-      const classIds = [...new Set(results.map((r: any) => r.class?.toString()).filter(Boolean))];
+      const normalizeId = (value: any) =>
+        typeof value === 'object' && value !== null
+          ? (value._id?.toString() || null)
+          : (value?.toString() || null);
+      const studentIds = [...new Set(results.map((r: any) => normalizeId(r.student)).filter(Boolean))];
+      const classIds = [...new Set(results.map((r: any) => normalizeId(r.class)).filter(Boolean))];
+      const examIds = [...new Set(results.map((r: any) => normalizeId(r.exam)).filter(Boolean))];
+      const subjectIds = [...new Set(results.flatMap((r: any) => (r.subjects || []).map((s: any) => normalizeId(s.subject)).filter(Boolean)))];
 
       // Fetch students and classes in bulk
-      const [students, classes] = await Promise.all([
+      const [students, classes, exams, subjects] = await Promise.all([
         studentModel.find({ _id: { $in: studentIds } }).select('firstName lastName admissionNumber rollNumber').lean(),
         classModel.find({ _id: { $in: classIds } }).select('name grade').lean(),
+        examModel.find({ _id: { $in: examIds } }).select('name examType').lean(),
+        subjectModel.find({ _id: { $in: subjectIds } }).select('name code').lean(),
       ]);
 
       // Create lookup maps
       const studentMap = new Map(students.map((s: any) => [s._id.toString(), s]));
       const classMap = new Map(classes.map((c: any) => [c._id.toString(), c]));
+      const examMap = new Map(exams.map((e: any) => [e._id.toString(), e]));
+      const subjectMap = new Map(subjects.map((s: any) => [s._id.toString(), s]));
 
       // Attach student and class data to results
       for (const result of results as any[]) {
-        result.student = result.student ? studentMap.get(result.student.toString()) || null : null;
-        result.class = result.class ? classMap.get(result.class.toString()) || null : null;
+        const studentId = normalizeId(result.student);
+        const classId = normalizeId(result.class);
+        const examId = normalizeId(result.exam);
+        result.student = studentId ? studentMap.get(studentId) || null : null;
+        result.class = classId ? classMap.get(classId) || null : null;
+        result.exam = examId ? examMap.get(examId) || null : null;
+        for (const subjectResult of result.subjects || []) {
+          const subjectId = normalizeId(subjectResult.subject);
+          subjectResult.subject = subjectId
+            ? subjectMap.get(subjectId) || null
+            : null;
+        }
       }
     }
 
@@ -1654,12 +1707,12 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const results = await this.resultModel
+    const ResultModel = await this.getResultModel(context);
+    const results = await ResultModel
       .find({
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
       })
-      .populate('subjects.subject', 'name code')
       .sort({ percentage: -1 })
       .lean()
       .exec();
@@ -1667,14 +1720,28 @@ export class ResultsService {
     // Manually populate students from tenant database
     if (context?.isTenantUser && context?.schoolCode && results.length > 0) {
       const studentModel = await this.getStudentModel(context);
-      const studentIds = [...new Set(results.map((r: any) => r.student?.toString()).filter(Boolean))];
-      const students = await studentModel
-        .find({ _id: { $in: studentIds } })
-        .select('firstName lastName admissionNumber rollNumber photo currentSection')
-        .lean();
+      const subjectModel = await this.getSubjectModel(context);
+      const normalizeId = (value: any) => typeof value === 'object' && value !== null
+        ? (value._id?.toString() || null)
+        : (value?.toString() || null);
+      const studentIds = [...new Set(results.map((r: any) => normalizeId(r.student)).filter(Boolean))];
+      const subjectIds = [...new Set(results.flatMap((r: any) => (r.subjects || []).map((s: any) => normalizeId(s.subject)).filter(Boolean)))];
+      const [students, subjects] = await Promise.all([
+        studentModel
+          .find({ _id: { $in: studentIds } })
+          .select('firstName lastName admissionNumber rollNumber photo currentSection')
+          .lean(),
+        subjectModel.find({ _id: { $in: subjectIds } }).select('name code').lean(),
+      ]);
       const studentMap = new Map(students.map((s: any) => [s._id.toString(), s]));
+      const subjectMap = new Map(subjects.map((s: any) => [s._id.toString(), s]));
       for (const result of results as any[]) {
-        result.student = result.student ? studentMap.get(result.student.toString()) || null : null;
+        const studentId = normalizeId(result.student);
+        result.student = studentId ? studentMap.get(studentId) || null : null;
+        for (const subjectResult of result.subjects || []) {
+          const subjectId = normalizeId(subjectResult.subject);
+          subjectResult.subject = subjectId ? subjectMap.get(subjectId) || null : null;
+        }
       }
     }
 
@@ -1730,7 +1797,9 @@ export class ResultsService {
     const subjectStats: Record<string, any> = {};
     for (const result of filteredResults) {
       for (const sub of result.subjects) {
-        const subId = sub.subject?.toString() || (sub.subject as any)?._id?.toString();
+        const subId = typeof sub.subject === 'object' && sub.subject !== null
+          ? (sub.subject as any)._id?.toString()
+          : sub.subject?.toString();
         const subName = (sub.subject as any)?.name || 'Unknown';
         
         if (!subjectStats[subId]) {
@@ -1759,7 +1828,7 @@ export class ResultsService {
       ) / 100,
       highestPercentage: Math.round(Math.max(...stat.marks) * 100) / 100,
       lowestPercentage: Math.round(Math.min(...stat.marks) * 100) / 100,
-      passRate: Math.round((stat.passCount / filteredResults.length) * 10000) / 100,
+      passRate: Math.round((stat.passCount / stat.marks.length) * 10000) / 100,
     }));
 
     // Grade distribution

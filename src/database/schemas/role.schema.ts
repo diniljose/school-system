@@ -315,6 +315,21 @@ export const DEFAULT_SCHOOL_ROLES = [
     ],
   },
   {
+    name: 'Receptionist',
+    code: 'receptionist',
+    description: 'Front-desk access to registration and school information',
+    isSystemRole: true,
+    permissions: [
+      'dashboard:view',
+      'student:view',
+      'parent:view',
+      'event:view',
+      'notification:view',
+      'enrollment:view',
+      'enrollment:create',
+    ],
+  },
+  {
     name: 'Parent',
     code: 'parent',
     description: 'Parent with view access to their children only',

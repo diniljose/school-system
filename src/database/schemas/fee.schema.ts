@@ -59,6 +59,11 @@ export class Fee {
     discountReason: string;
     fine: number;
     fineReason: string;
+    calculationDetails?: {
+      pricingType: string;
+      distanceKm?: number;
+      distanceBand?: string;
+    };
   }[];
 
   @Prop({ required: true })

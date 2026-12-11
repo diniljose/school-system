@@ -131,6 +131,14 @@ export class School {
   @Prop({ type: Types.ObjectId, ref: 'User' })
   approvedBy: Types.ObjectId;
 
+  /**
+   * Per-school branding & experience configuration (colors, fonts, layout,
+   * report letterhead, quick actions, module visibility). Stored on the master
+   * school document so it can be served publicly (login page) by school code.
+   */
+  @Prop({ type: Object, default: null })
+  branding: Record<string, any>;
+
   @Prop({ type: Object })
   metadata: Record<string, any>;
 }
@@ -138,6 +146,6 @@ export class School {
 export const SchoolSchema = SchemaFactory.createForClass(School);
 
 // Indexes for better query performance
-SchoolSchema.index({ code: 1 });
-SchoolSchema.index({ slug: 1 });
+// code & slug are already indexed via `unique: true` on their @Prop.
 SchoolSchema.index({ isActive: 1 });
+SchoolSchema.index({ status: 1, createdAt: -1 });

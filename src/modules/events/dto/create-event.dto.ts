@@ -8,6 +8,8 @@ import {
   IsBoolean,
   IsArray,
   IsMongoId,
+  IsNumber,
+  Min,
 } from 'class-validator';
 import {
   EventType,
@@ -85,6 +87,17 @@ export class CreateEventDto {
   @IsOptional()
   @IsBoolean()
   isRecurring?: boolean;
+
+  @ApiPropertyOptional({ description: 'Optional event budget', minimum: 0 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  budget?: number;
+
+  @ApiPropertyOptional({ description: 'Additional event notes' })
+  @IsOptional()
+  @IsString()
+  notes?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -109,19 +109,56 @@ export class AcademicYearsService {
     return academicYear.save();
   }
 
-  async quickCreate(name: string, context?: TenantContext): Promise<AcademicYear> {
-    const normalizedName = name.trim();
-    const yearMatch = normalizedName.match(/^(\d{4})\s*[-/]\s*(\d{2}|\d{4})$/);
-    if (!yearMatch) {
-      throw new BadRequestException('Enter the year as YYYY-YY or YYYY-YYYY');
+  async quickCreate(
+    name: string,
+    context?: TenantContext,
+    isCurrent = false,
+    startYearInput?: number,
+    endYearInput?: number,
+  ): Promise<AcademicYear> {
+    let normalizedName = name.trim();
+    if (!normalizedName) {
+      throw new BadRequestException('Academic year name is required');
     }
 
-    const startYear = Number(yearMatch[1]);
-    let endYear = Number(yearMatch[2]);
-    if (yearMatch[2].length === 2) {
-      endYear += Math.floor(startYear / 100) * 100;
-      if (endYear < startYear) endYear += 100;
+    const yearMatch = normalizedName.replace(/[–—]/g, '-').match(/^(\d{4})\s*[-/]\s*(\d{2}|\d{4})$/);
+    const hasExplicitRange = startYearInput !== undefined || endYearInput !== undefined;
+    let startYear: number;
+    let endYear: number;
+
+    if (hasExplicitRange) {
+      if (startYearInput === undefined || endYearInput === undefined) {
+        throw new BadRequestException('Both starting and ending years are required');
+      }
+      startYear = startYearInput;
+      endYear = endYearInput;
+      if (!Number.isInteger(startYear) || !Number.isInteger(endYear)) {
+        throw new BadRequestException('Starting and ending years must be whole numbers');
+      }
+      if (yearMatch) {
+        const labelStartYear = Number(yearMatch[1]);
+        let labelEndYear = Number(yearMatch[2]);
+        if (yearMatch[2].length === 2) {
+          labelEndYear += Math.floor(labelStartYear / 100) * 100;
+          if (labelEndYear < labelStartYear) labelEndYear += 100;
+        }
+        if (labelStartYear !== startYear || labelEndYear !== endYear) {
+          throw new BadRequestException('Academic year label must match the selected year range');
+        }
+        normalizedName = `${startYear}-${String(endYear).slice(-2)}`;
+      }
+    } else if (!yearMatch) {
+      throw new BadRequestException('Enter the year as YYYY-YY or YYYY-YYYY');
+    } else {
+      startYear = Number(yearMatch[1]);
+      endYear = Number(yearMatch[2]);
+      if (yearMatch[2].length === 2) {
+        endYear += Math.floor(startYear / 100) * 100;
+        if (endYear < startYear) endYear += 100;
+      }
+      normalizedName = `${startYear}-${String(endYear).slice(-2)}`;
     }
+
     if (endYear !== startYear + 1) {
       throw new BadRequestException('An academic year must cover two consecutive calendar years');
     }
@@ -132,7 +169,11 @@ export class AcademicYearsService {
       nameFilter.school = context.schoolId;
     }
     const existing = await model.findOne(nameFilter).exec();
-    if (existing) return existing;
+    if (existing) {
+      return isCurrent
+        ? this.setCurrentYear(context?.schoolId || '', existing._id.toString(), context)
+        : existing;
+    }
 
     const referenceFilter: any = { isCurrent: true };
     if (!context?.isTenantUser && context?.schoolId) {
@@ -157,6 +198,7 @@ export class AcademicYearsService {
         name: normalizedName,
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
+        isCurrent,
       },
       context,
     );

@@ -138,10 +138,12 @@ export class UsersService {
     const filter: any = {};
 
     if (search) {
+      // Escape user input so it is matched literally (prevents regex injection / ReDoS)
+      const safe = String(search).trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
-        { firstName: { $regex: search, $options: 'i' } },
-        { lastName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { firstName: { $regex: safe, $options: 'i' } },
+        { lastName: { $regex: safe, $options: 'i' } },
+        { email: { $regex: safe, $options: 'i' } },
       ];
     }
 
@@ -153,7 +155,9 @@ export class UsersService {
     if (isActive !== undefined) filter.isActive = isActive;
 
     const skip = (page - 1) * limit;
-    const sortOptions: any = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
+    const SORTABLE = ['createdAt', 'firstName', 'lastName', 'email', 'role', 'isActive', 'lastLogin'];
+    const sortField = SORTABLE.includes(sortBy) ? sortBy : 'createdAt';
+    const sortOptions: any = { [sortField]: sortOrder === 'asc' ? 1 : -1 };
 
     const [data, total] = await Promise.all([
       model

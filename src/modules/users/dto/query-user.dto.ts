@@ -7,8 +7,9 @@ import {
   IsInt,
   Min,
   IsMongoId,
+  Max,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { UserRole } from '../../../common/enums/roles.enum';
 
 export class QueryUserDto {
@@ -28,6 +29,7 @@ export class QueryUserDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(500)
   limit?: number = 10;
 
   @ApiPropertyOptional({
@@ -60,7 +62,8 @@ export class QueryUserDto {
     description: 'Filter by active status',
   })
   @IsOptional()
-  @Type(() => Boolean)
+  // Query strings arrive as text: "false" must become false (not Boolean("false") === true)
+  @Transform(({ value }) => (value === 'true' || value === true ? true : value === 'false' || value === false ? false : value))
   @IsBoolean()
   isActive?: boolean;
 

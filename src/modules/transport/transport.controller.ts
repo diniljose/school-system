@@ -9,7 +9,6 @@ import {
   Param,
   Query,
   UseGuards,
-  Req,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -25,14 +24,19 @@ import {
   QueryTransportDto,
   UpdateLocationDto,
   AssignStudentsDto,
+  QueryTransportStudentsDto,
+  UpdateStudentTransportDto,
 } from './dto';
 import { VehicleStatus } from '../../database/schemas/transport.schema';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Transport')
 @ApiBearerAuth()
 @Controller('transport')
+@UseGuards(JwtAuthGuard)
 export class TransportController {
   constructor(private readonly transportService: TransportService) {}
 
@@ -45,53 +49,54 @@ export class TransportController {
   @RequirePermissions('transport:create')
   @ApiOperation({ summary: 'Create a new transport vehicle/route' })
   @ApiResponse({ status: 201, description: 'Vehicle/route created successfully' })
-  async create(@Req() req: any, @Body() dto: CreateTransportDto) {
-    return this.transportService.create(req.schoolId, dto);
+  async create(@CurrentUser('school') schoolId: string, @Body() dto: CreateTransportDto) {
+    return this.transportService.create(schoolId, dto);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all vehicles/routes for the school' })
-  async findAll(@Req() req: any, @Query() query: QueryTransportDto) {
-    return this.transportService.findAll(req.schoolId, query);
+  async findAll(@CurrentUser('school') schoolId: string, @Query() query: QueryTransportDto) {
+    return this.transportService.findAll(schoolId, query);
   }
 
   @Get('stats')
   @UseGuards(PermissionsGuard)
   @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get transport statistics for the school' })
-  async getStats(@Req() req: any) {
-    return this.transportService.getStats(req.schoolId);
+  async getStats(@CurrentUser('school') schoolId: string) {
+    return this.transportService.getStats(schoolId);
   }
 
   @Get('locations')
   @ApiOperation({ summary: 'Get all active vehicle locations (fleet overview)' })
-  async getAllLocations(@Req() req: any) {
-    return this.transportService.getAllLocations(req.schoolId);
+  async getAllLocations(@CurrentUser('school') schoolId: string) {
+    return this.transportService.getAllLocations(schoolId);
   }
 
   @Get('maintenance/upcoming')
   @UseGuards(PermissionsGuard)
   @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get vehicles with upcoming maintenance due (next 30 days)' })
-  async getUpcomingMaintenance(@Req() req: any) {
-    return this.transportService.getUpcomingMaintenance(req.schoolId);
+  async getUpcomingMaintenance(@CurrentUser('school') schoolId: string) {
+    return this.transportService.getUpcomingMaintenance(schoolId);
   }
 
   @Get('student/:studentId')
   @ApiOperation({ summary: 'Get transport assignment for a specific student' })
   @ApiParam({ name: 'studentId', description: 'Student ID' })
   async getStudentTransport(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
     @Param('studentId') studentId: string,
   ) {
-    return this.transportService.getStudentTransport(req.schoolId, studentId);
+    return this.transportService.getStudentTransport(schoolId, schoolCode, studentId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a specific vehicle/route by ID' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
-  async findById(@Req() req: any, @Param('id') id: string) {
-    return this.transportService.findById(req.schoolId, id);
+  async findById(@CurrentUser('school') schoolId: string, @Param('id') id: string) {
+    return this.transportService.findById(schoolId, id);
   }
 
   @Put(':id')
@@ -100,11 +105,11 @@ export class TransportController {
   @ApiOperation({ summary: 'Update a vehicle/route' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async update(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
     @Param('id') id: string,
     @Body() dto: UpdateTransportDto,
   ) {
-    return this.transportService.update(req.schoolId, id, dto);
+    return this.transportService.update(schoolId, id, dto);
   }
 
   @Patch(':id/status')
@@ -113,11 +118,11 @@ export class TransportController {
   @ApiOperation({ summary: 'Update vehicle status' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async updateStatus(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
     @Param('id') id: string,
     @Body('status') status: VehicleStatus,
   ) {
-    return this.transportService.updateStatus(req.schoolId, id, status);
+    return this.transportService.updateStatus(schoolId, id, status);
   }
 
   @Delete(':id')
@@ -125,9 +130,34 @@ export class TransportController {
   @RequirePermissions('transport:delete')
   @ApiOperation({ summary: 'Delete a vehicle/route' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
-  async remove(@Req() req: any, @Param('id') id: string) {
-    await this.transportService.remove(req.schoolId, id);
+  async remove(@CurrentUser('school') schoolId: string, @Param('id') id: string) {
+    await this.transportService.remove(schoolId, id);
     return { message: 'Vehicle/route deleted successfully' };
+  }
+
+  @Get(':id/students')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
+  @ApiOperation({ summary: 'Get the students enrolled on a route' })
+  async getStudentRoster(
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+    @Param('id') id: string,
+  ) {
+    return this.transportService.getStudentRoster(schoolId, schoolCode, id);
+  }
+
+  @Get(':id/eligible-students')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
+  @ApiOperation({ summary: 'Find active students who are not assigned to a route' })
+  async getEligibleStudents(
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+    @Param('id') id: string,
+    @Query() query: QueryTransportStudentsDto,
+  ) {
+    return this.transportService.getEligibleStudents(schoolId, schoolCode, id, query);
   }
 
   // ————————————————————————————————————————————————————
@@ -138,25 +168,25 @@ export class TransportController {
   @ApiOperation({ summary: 'Update vehicle GPS location (called by GPS device/driver app)' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async updateLocation(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
     @Param('id') id: string,
     @Body() dto: UpdateLocationDto,
   ) {
-    return this.transportService.updateLocation(req.schoolId, id, dto);
+    return this.transportService.updateLocation(schoolId, id, dto);
   }
 
   @Get(':id/location')
   @ApiOperation({ summary: 'Get current location of a vehicle' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
-  async getLocation(@Req() req: any, @Param('id') id: string) {
-    return this.transportService.getLocation(req.schoolId, id);
+  async getLocation(@CurrentUser('school') schoolId: string, @Param('id') id: string) {
+    return this.transportService.getLocation(schoolId, id);
   }
 
   @Get(':id/tracking-history')
   @ApiOperation({ summary: 'Get GPS tracking history for route replay' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
-  async getTrackingHistory(@Req() req: any, @Param('id') id: string) {
-    return this.transportService.getTrackingHistory(req.schoolId, id);
+  async getTrackingHistory(@CurrentUser('school') schoolId: string, @Param('id') id: string) {
+    return this.transportService.getTrackingHistory(schoolId, id);
   }
 
   // ————————————————————————————————————————————————————
@@ -169,11 +199,32 @@ export class TransportController {
   @ApiOperation({ summary: 'Assign students to a vehicle/route' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async assignStudents(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
     @Param('id') id: string,
     @Body() dto: AssignStudentsDto,
   ) {
-    return this.transportService.assignStudents(req.schoolId, id, dto);
+    return this.transportService.assignStudents(schoolId, schoolCode, id, dto);
+  }
+
+  @Patch(':id/students/:studentId')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:update')
+  @ApiOperation({ summary: "Update a student's route and billing distance" })
+  async updateStudentDistance(
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+    @Param('id') vehicleId: string,
+    @Param('studentId') studentId: string,
+    @Body() dto: UpdateStudentTransportDto,
+  ) {
+    return this.transportService.updateStudentDistance(
+      schoolId,
+      schoolCode,
+      vehicleId,
+      studentId,
+      dto,
+    );
   }
 
   @Delete(':id/students/:studentId')
@@ -183,11 +234,12 @@ export class TransportController {
   @ApiParam({ name: 'id', description: 'Transport ID' })
   @ApiParam({ name: 'studentId', description: 'Student ID' })
   async removeStudent(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
     @Param('id') vehicleId: string,
     @Param('studentId') studentId: string,
   ) {
-    return this.transportService.removeStudent(req.schoolId, vehicleId, studentId);
+    return this.transportService.removeStudent(schoolId, schoolCode, vehicleId, studentId);
   }
 
   // ————————————————————————————————————————————————————
@@ -200,7 +252,7 @@ export class TransportController {
   @ApiOperation({ summary: 'Add a maintenance record to a vehicle' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async addMaintenance(
-    @Req() req: any,
+    @CurrentUser('school') schoolId: string,
     @Param('id') id: string,
     @Body()
     body: {
@@ -212,7 +264,7 @@ export class TransportController {
       nextDueDate?: Date;
     },
   ) {
-    return this.transportService.addMaintenance(req.schoolId, id, body);
+    return this.transportService.addMaintenance(schoolId, id, body);
   }
 }
 

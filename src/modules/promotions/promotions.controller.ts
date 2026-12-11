@@ -39,6 +39,7 @@ export class PromotionsController {
   async bulkPromoteAlias(
     @Body() bulkPromoteDto: BulkPromoteDto,
     @CurrentUser('id') userId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
   ) {
     // Map frontend aliases to expected fields
     if (bulkPromoteDto.fromClass && !bulkPromoteDto.classId) {
@@ -47,7 +48,7 @@ export class PromotionsController {
     if (bulkPromoteDto.toClass && !bulkPromoteDto.toClassId) {
       bulkPromoteDto.toClassId = bulkPromoteDto.toClass;
     }
-    return this.promotionsService.bulkPromote(bulkPromoteDto, userId);
+    return this.promotionsService.bulkPromote(bulkPromoteDto, userId, schoolCode);
   }
 
   @Post('check-eligibility/:studentId')
@@ -151,6 +152,7 @@ export class PromotionsController {
   @ApiResponse({ status: 200, description: 'Promotions retrieved' })
   async getAllPromotions(
     @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
     @Query('academicYearId') academicYearId?: string,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
@@ -158,7 +160,7 @@ export class PromotionsController {
     if (academicYearId) {
       return this.promotionsService.getPendingPromotions(schoolId, academicYearId);
     }
-    return { data: [] };
+    return this.promotionsService.getAllPromotions(schoolId, schoolCode);
   }
 
   @Get('history/:studentId')

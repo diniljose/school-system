@@ -11,6 +11,9 @@ import {
   MinLength,
   MaxLength,
   IsMongoId,
+  IsBoolean,
+  IsNumber,
+  Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { StudentStatus } from '../../../common/enums/student-status.enum';
@@ -37,6 +40,19 @@ class HealthInfoDto {
   @ApiPropertyOptional() @IsOptional() @IsString() doctorName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() doctorPhone?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() bloodGroup?: string;
+}
+
+class StudentTransportInfoDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  usesTransport?: boolean;
+
+  @ApiPropertyOptional({ minimum: 0, description: 'Distance from school in kilometers' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  distanceKm?: number;
 }
 
 export class CreateStudentDto {
@@ -93,6 +109,12 @@ export class CreateStudentDto {
   @ValidateNested()
   @Type(() => HealthInfoDto)
   healthInfo?: HealthInfoDto;
+
+  @ApiPropertyOptional({ type: StudentTransportInfoDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StudentTransportInfoDto)
+  transportInfo?: StudentTransportInfoDto;
 
   @ApiPropertyOptional() @IsOptional() @IsString() previousSchool?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() previousClass?: string;

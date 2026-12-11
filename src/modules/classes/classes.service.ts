@@ -184,6 +184,7 @@ export class ClassesService {
       const classData: any = {
         ...rest,
         grade,
+        roomNumber,
         sections,
         subjects: createClassDto.subjects?.map((id) => new Types.ObjectId(id)),
         nextClass: createClassDto.nextClass

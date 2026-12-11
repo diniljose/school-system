@@ -146,3 +146,6 @@ export class Teacher {
 export const TeacherSchema = SchemaFactory.createForClass(Teacher);
 
 TeacherSchema.index({ school: 1, employeeId: 1 }, { unique: true });
+TeacherSchema.index({ school: 1, status: 1, createdAt: -1 });
+TeacherSchema.index({ school: 1, lastName: 1, firstName: 1 });
+TeacherSchema.index({ school: 1, email: 1 });

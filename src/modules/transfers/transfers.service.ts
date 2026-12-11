@@ -21,6 +21,7 @@ import { TransferInDto } from './dto/transfer-in.dto';
 import { UpdateDocumentsDto } from './dto/update-documents.dto';
 import { TransferType, TransferStatus } from './dto/query-transfer.dto';
 import { StudentStatus } from '../../common/enums/student-status.enum';
+import { TenantDatabaseService } from '../../database/tenant-database.service';
 
 @Injectable()
 export class TransfersService {
@@ -30,10 +31,17 @@ export class TransfersService {
     @InjectModel(Student.name) private studentModel: Model<StudentDocument>,
     @InjectModel(School.name) private schoolModel: Model<SchoolDocument>,
     @InjectModel(Class.name) private classModel: Model<ClassDocument>,
+    private tenantDatabaseService: TenantDatabaseService,
   ) {}
 
-  async initiateTransferOut(dto: TransferOutDto, processedBy: string) {
-    const student = await this.studentModel.findById(dto.studentId);
+  async initiateTransferOut(dto: TransferOutDto, processedBy: string, schoolCode?: string) {
+    const studentModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<StudentDocument>(schoolCode, 'Student')
+      : this.studentModel;
+    const transferModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<TransferDocument>(schoolCode, 'Transfer')
+      : this.transferModel;
+    const student = await studentModel.findById(dto.studentId);
     if (!student) {
       throw new NotFoundException('Student not found');
     }
@@ -56,7 +64,7 @@ export class TransfersService {
       }
     }
 
-    const existingPendingTransfer = await this.transferModel.findOne({
+    const existingPendingTransfer = await transferModel.findOne({
       student: new Types.ObjectId(dto.studentId),
       transferType: TransferType.OUT,
       status: { $in: [TransferStatus.PENDING, TransferStatus.APPROVED] },
@@ -68,7 +76,7 @@ export class TransfersService {
       );
     }
 
-    const transfer = await this.transferModel.create({
+    const transfer = await transferModel.create({
       student: new Types.ObjectId(dto.studentId),
       transferType: TransferType.OUT,
       fromSchool: student.school,
@@ -272,8 +280,11 @@ export class TransfersService {
     return transfer;
   }
 
-  async cancelTransfer(transferId: string, reason: string) {
-    const transfer = await this.transferModel.findById(transferId);
+  async cancelTransfer(transferId: string, reason: string, schoolCode?: string) {
+    const transferModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<TransferDocument>(schoolCode, 'Transfer')
+      : this.transferModel;
+    const transfer = await transferModel.findById(transferId);
     if (!transfer) {
       throw new NotFoundException('Transfer not found');
     }
@@ -301,7 +312,7 @@ export class TransfersService {
       .populate('student')
       .populate('fromSchool')
       .populate('toSchool')
-      .populate('processedBy')
+      .populate('processedBy', '-password -passwordResetToken -passwordResetExpires')
       .exec();
 
     if (!transfer) {
@@ -312,20 +323,16 @@ export class TransfersService {
   }
 
   async getTransfersBySchool(
-    schoolId?: string,
+    schoolCode?: string,
     type?: TransferType,
     status?: TransferStatus,
     page = 1,
     limit = 20,
   ) {
     const query: any = {};
-
-    if (schoolId) {
-      query.$or = [
-        { fromSchool: new Types.ObjectId(schoolId) },
-        { toSchool: new Types.ObjectId(schoolId) },
-      ];
-    }
+    const transferModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<TransferDocument>(schoolCode, 'Transfer')
+      : this.transferModel;
 
     if (type) {
       query.transferType = type;
@@ -338,7 +345,7 @@ export class TransfersService {
     const skip = (page - 1) * limit;
 
     const [transfers, total] = await Promise.all([
-      this.transferModel
+      transferModel
         .find(query)
         .populate('student')
         .populate('fromSchool')
@@ -348,7 +355,7 @@ export class TransfersService {
         .skip(skip)
         .limit(limit)
         .exec(),
-      this.transferModel.countDocuments(query),
+      transferModel.countDocuments(query),
     ]);
 
     return {

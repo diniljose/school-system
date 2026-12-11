@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsEnum, IsNumber } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsNumber, Min, Max, IsInt } from 'class-validator';
 import { EnrollmentStatus } from '../../../database/schemas/enrollment.schema';
 
 export class UpdateEnrollmentDto {
@@ -36,10 +36,14 @@ export class UpdateEnrollmentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   percentage?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
+  @IsInt()
+  @Min(1)
   rank?: number;
 }

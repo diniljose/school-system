@@ -134,3 +134,66 @@ describe('Exam schedule updates', () => {
     ).rejects.toThrow('Schedule item ID does not belong to this exam');
   });
 });
+
+describe('Exam readback', () => {
+  it('retains the academic year ID when returning an exam for editing', async () => {
+    const examId = new Types.ObjectId();
+    const schoolId = new Types.ObjectId();
+    const academicYearId = new Types.ObjectId();
+    const exam = { _id: examId, academicYear: academicYearId };
+    const query = { exec: jest.fn().mockResolvedValue(exam) };
+    const examModel = { findOne: jest.fn().mockReturnValue(query) };
+    const service = new ExamsService(
+      examModel as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+
+    const result = await service.findOne(examId.toString(), schoolId.toString());
+
+    expect(result.academicYear).toBe(academicYearId);
+    expect(query.exec).toHaveBeenCalled();
+  });
+
+  it('returns academic year and class IDs after an update', async () => {
+    const examId = new Types.ObjectId();
+    const schoolId = new Types.ObjectId();
+    const academicYearId = new Types.ObjectId();
+    const classId = new Types.ObjectId();
+    const updatedExam = {
+      _id: examId,
+      academicYear: academicYearId,
+      classes: [classId],
+    };
+    const updateQuery = { exec: jest.fn().mockResolvedValue(updatedExam) };
+    const examModel = {
+      findOne: jest.fn().mockResolvedValue({ _id: examId, schedule: [] }),
+      findByIdAndUpdate: jest.fn().mockReturnValue(updateQuery),
+    };
+    const service = new ExamsService(
+      examModel as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    const updateDto = plainToInstance(UpdateExamDto, {
+      academicYear: academicYearId.toString(),
+      classes: [classId.toString()],
+    });
+
+    const result = await service.update(
+      examId.toString(),
+      updateDto,
+      schoolId.toString(),
+    );
+
+    expect(result.academicYear).toBe(academicYearId);
+    expect(result.classes).toEqual([classId]);
+    expect(updateQuery.exec).toHaveBeenCalled();
+  });
+});

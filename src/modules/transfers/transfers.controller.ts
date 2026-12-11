@@ -40,6 +40,7 @@ export class TransfersController {
   async initiateTransfer(
     @Body() transferDto: TransferOutDto,
     @CurrentUser('id') userId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
   ) {
     // Default transferDate to today if not provided
     if (!transferDto.transferDate) {
@@ -53,7 +54,7 @@ export class TransfersController {
       transferDto.externalSchoolName = transferDto.toSchool;
       transferDto.toSchool = undefined;
     }
-    return this.transfersService.initiateTransferOut(transferDto, userId);
+    return this.transfersService.initiateTransferOut(transferDto, userId, schoolCode);
   }
 
   @Post('out')
@@ -144,17 +145,21 @@ export class TransfersController {
   async cancelTransfer(
     @Param('id') id: string,
     @Body('reason') reason: string,
+    @CurrentUser('schoolCode') schoolCode: string,
   ) {
-    return this.transfersService.cancelTransfer(id, reason);
+    return this.transfersService.cancelTransfer(id, reason, schoolCode);
   }
 
   @Get()
   @RequirePermissions('transfer:view')
   @ApiOperation({ summary: 'Get transfers with filters and pagination' })
   @ApiResponse({ status: 200, description: 'Transfers retrieved successfully' })
-  async getTransfers(@Query() query: QueryTransferDto) {
+  async getTransfers(
+    @CurrentUser('schoolCode') schoolCode: string,
+    @Query() query: QueryTransferDto,
+  ) {
     return this.transfersService.getTransfersBySchool(
-      query.schoolId,
+      schoolCode,
       query.type,
       query.status,
       query.page || 1,

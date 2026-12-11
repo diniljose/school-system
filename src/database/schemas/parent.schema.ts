@@ -55,3 +55,8 @@ export class Parent {
 }
 
 export const ParentSchema = SchemaFactory.createForClass(Parent);
+
+// Scale indexes for parent lookups
+ParentSchema.index({ school: 1, phone: 1 });
+ParentSchema.index({ school: 1, email: 1 });
+ParentSchema.index({ school: 1, lastName: 1, firstName: 1 });

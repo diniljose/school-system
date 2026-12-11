@@ -1118,6 +1118,8 @@ export class AttendanceService {
       baseFilter.section = section;
     }
 
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
     // Aggregate attendance by date - unwind records array to count individual student statuses
     const dailyStats = await attendanceModel.aggregate([
       { $match: baseFilter },
@@ -1125,7 +1127,13 @@ export class AttendanceService {
       { $unwind: '$records' },
       {
         $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$date' } },
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$date',
+              timezone,
+            },
+          },
           present: {
             $sum: {
               $cond: [

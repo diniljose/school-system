@@ -1,6 +1,22 @@
-import { IsString, IsNotEmpty, IsMongoId, IsEnum, IsNumber, IsArray, IsBoolean, IsOptional, ValidateNested, Min } from 'class-validator';
+import { IsString, IsNotEmpty, IsMongoId, IsEnum, IsNumber, IsArray, IsBoolean, IsOptional, ValidateNested, Min, ArrayMinSize } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BillingCycle, SplitOption } from '../../../database/schemas/fee-structure.schema';
+import {
+  BillingCycle,
+  FeeComponentApplicability,
+  FeeComponentPricingType,
+  SplitOption,
+} from '../../../database/schemas/fee-structure.schema';
+
+export class FeeDistanceTierDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0.01)
+  maxDistanceKm: number | null;
+
+  @IsNumber()
+  @Min(0)
+  amount: number;
+}
 
 export class FeeComponentDto {
   @IsString()
@@ -8,8 +24,9 @@ export class FeeComponentDto {
   name: string;
 
   @IsNumber()
+  @IsOptional()
   @Min(0)
-  amount: number;
+  amount?: number;
 
   @IsBoolean()
   @IsOptional()
@@ -18,6 +35,20 @@ export class FeeComponentDto {
   @IsString()
   @IsOptional()
   description?: string;
+
+  @IsEnum(FeeComponentPricingType)
+  @IsOptional()
+  pricingType?: FeeComponentPricingType = FeeComponentPricingType.FIXED;
+
+  @IsEnum(FeeComponentApplicability)
+  @IsOptional()
+  appliesTo?: FeeComponentApplicability = FeeComponentApplicability.ALL_STUDENTS;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FeeDistanceTierDto)
+  @IsOptional()
+  distanceTiers?: FeeDistanceTierDto[];
 }
 
 export class CreateFeeStructureDto {
@@ -43,6 +74,7 @@ export class CreateFeeStructureDto {
   splitOption?: SplitOption = SplitOption.NO_SPLIT;
 
   @IsArray()
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => FeeComponentDto)
   components: FeeComponentDto[];
@@ -80,6 +112,7 @@ export class UpdateFeeStructureDto {
   splitOption?: SplitOption;
 
   @IsArray()
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => FeeComponentDto)
   @IsOptional()

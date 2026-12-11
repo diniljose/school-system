@@ -68,6 +68,8 @@ export class EventsService {
       isHoliday: dto.isHoliday || false,
       isRecurring: dto.isRecurring || false,
       recurringPattern: dto.recurringPattern,
+      budget: dto.budget,
+      notes: dto.notes,
       color: dto.color,
       attachments: dto.attachments || [],
       createdBy: new Types.ObjectId(createdBy),
@@ -108,6 +110,26 @@ export class EventsService {
   /**
    * Get all events with filters and pagination
    */
+  /** Midnight (server time) of the given day. */
+  static startOfToday(now = new Date()): Date {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  /**
+   * Events that start today or later, or that are still running
+   * (multi-day events whose end date has not passed yet).
+   */
+  static upcomingCondition(from: Date, now = new Date()) {
+    return {
+      $or: [
+        { startDate: { $gte: from } },
+        { endDate: { $gte: now } },
+      ],
+    };
+  }
+
   async findAll(
     schoolId: string,
     query: QueryEventDto,
@@ -126,24 +148,33 @@ export class EventsService {
       filter.academicYear = new Types.ObjectId(query.academicYearId);
     }
 
-    if (query.fromDate || query.toDate) {
+    const and: any[] = [];
+
+    if (query.upcoming) {
+      // Upcoming = today's events + future events + events still running.
+      // `fromDate` lets the browser pass its own local midnight so "today"
+      // matches the school's time zone, not the server's.
+      const from = query.fromDate ? new Date(query.fromDate) : EventsService.startOfToday();
+      and.push(EventsService.upcomingCondition(from));
+      if (!query.status) filter.status = { $ne: EventStatus.CANCELLED };
+      if (query.toDate) filter.startDate = { $lte: new Date(query.toDate) };
+    } else if (query.fromDate || query.toDate) {
       filter.startDate = {};
       if (query.fromDate) filter.startDate.$gte = new Date(query.fromDate);
       if (query.toDate) filter.startDate.$lte = new Date(query.toDate);
     }
 
-    // Filter for upcoming events only
-    if (query.upcoming) {
-      filter.startDate = { ...filter.startDate, $gte: new Date() };
-    }
-
     if (query.search) {
-      filter.$or = [
-        { title: { $regex: query.search, $options: 'i' } },
-        { description: { $regex: query.search, $options: 'i' } },
-        { venue: { $regex: query.search, $options: 'i' } },
-      ];
+      const safe = String(query.search).trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      and.push({
+        $or: [
+          { title: { $regex: safe, $options: 'i' } },
+          { description: { $regex: safe, $options: 'i' } },
+          { venue: { $regex: safe, $options: 'i' } },
+        ],
+      });
     }
+    if (and.length) filter.$and = and;
 
     const page = query.page || 1;
     const limit = query.limit || 20;
@@ -189,8 +220,8 @@ export class EventsService {
 
     const filter: any = {
       isActive: true,
-      startDate: { $gte: now },
-      status: { $in: [EventStatus.UPCOMING, EventStatus.ONGOING] },
+      status: { $ne: EventStatus.CANCELLED },
+      ...EventsService.upcomingCondition(EventsService.startOfToday(now), now),
     };
     if (!context?.isTenantUser) {
       filter.school = new Types.ObjectId(schoolId);
@@ -318,6 +349,10 @@ export class EventsService {
     const updateData: any = { ...dto };
     if (dto.startDate) updateData.startDate = new Date(dto.startDate);
     if (dto.endDate) updateData.endDate = new Date(dto.endDate);
+    if (dto.academicYearId) {
+      updateData.academicYear = new Types.ObjectId(dto.academicYearId);
+      delete updateData.academicYearId;
+    }
     if (dto.targetClasses) {
       updateData.targetClasses = dto.targetClasses.map(
         (id) => new Types.ObjectId(id),

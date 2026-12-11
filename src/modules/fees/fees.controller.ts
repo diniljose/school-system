@@ -286,6 +286,16 @@ export class FeesController {
     return this.feesService.getFeeStructures(schoolCode, query);
   }
 
+  @Get('structures/:id/preview')
+  @RequirePermissions('fee:view')
+  @ApiOperation({ summary: 'Preview student-specific amounts for a fee structure' })
+  async previewFeeStructure(
+    @Param('id') id: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+  ) {
+    return this.feesService.previewFeeStructure(id, schoolCode);
+  }
+
   @Get('structures/:id')
   @RequirePermissions('fee:view')
   @ApiOperation({ summary: 'Get fee structure by ID' })

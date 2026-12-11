@@ -39,6 +39,8 @@ import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
 import { EventsModule } from './modules/events/events.module';
 import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module';
 import { SeedModule } from './modules/seed/seed.module';
+import { BrandingModule } from './modules/branding/branding.module';
+import { SearchModule } from './modules/search/search.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -101,6 +103,8 @@ import { AppService } from './app.service';
     EventsModule,
     ActivityLogsModule,
     SeedModule,
+    BrandingModule,
+    SearchModule,
   ],
   controllers: [AppController],
   providers: [AppService],

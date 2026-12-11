@@ -1,3 +1,4 @@
+import { StudentStatus } from '../../common/enums/student-status.enum';
 import {
   Injectable,
   NotFoundException,
@@ -8,7 +9,15 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Fee, FeeDocument, FeePeriodType } from '../../database/schemas/fee.schema';
-import { FeeStructure, FeeStructureDocument, BillingCycle, SplitOption } from '../../database/schemas/fee-structure.schema';
+import {
+  FeeStructure,
+  FeeStructureDocument,
+  BillingCycle,
+  FeeComponent,
+  FeeComponentApplicability,
+  FeeComponentPricingType,
+  SplitOption,
+} from '../../database/schemas/fee-structure.schema';
 import {
   Student,
   StudentDocument,
@@ -25,10 +34,14 @@ import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { ApplyFineDto } from './dto/apply-fine.dto';
 import { GenerateFeesDto } from './dto/generate-fees.dto';
 import { QueryFeeDto } from './dto/query-fee.dto';
-import { CreateFeeStructureDto, UpdateFeeStructureDto } from './dto/fee-structure.dto';
+import { CreateFeeStructureDto, FeeComponentDto, UpdateFeeStructureDto } from './dto/fee-structure.dto';
 import { GenerateFeesFromStructureDto, BulkMarkPaidDto, MarkFeeAsPaidDto, CreateIndividualFeeDto, QueryFeeStructureDto } from './dto/fee-operations.dto';
 import { FeeStatus } from '../../common/enums/student-status.enum';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import {
+  getFeeStructureStartingAmount,
+  resolveFeeComponentPricing,
+} from './fee-pricing.utils';
 
 @Injectable()
 export class FeesService {
@@ -1057,8 +1070,8 @@ export class FeesService {
       'FeeStructure',
     );
 
-    // Calculate total amount
-    const totalAmount = dto.components.reduce((sum, comp) => sum + comp.amount, 0);
+    const components = this.normalizeFeeComponents(dto.components);
+    const totalAmount = getFeeStructureStartingAmount(components);
 
     const structure = new FeeStructureModel({
       academicYear: new Types.ObjectId(dto.academicYear),
@@ -1067,7 +1080,7 @@ export class FeesService {
       name: dto.name,
       billingCycle: dto.billingCycle,
       splitOption: dto.billingCycle === BillingCycle.YEARLY ? dto.splitOption : SplitOption.NO_SPLIT,
-      components: dto.components,
+      components,
       totalAmount,
       dueDays: dto.dueDays || [10],
       lateFeePenalty: dto.lateFeePenalty || 0,
@@ -1127,6 +1140,72 @@ export class FeesService {
     return structure;
   }
 
+  async previewFeeStructure(id: string, schoolCode: string) {
+    const FeeStructureModel = await this.tenantDatabaseService.getTenantModel<FeeStructureDocument>(
+      schoolCode,
+      'FeeStructure',
+    );
+    const StudentModel = await this.tenantDatabaseService.getTenantModel<StudentDocument>(
+      schoolCode,
+      'Student',
+    );
+    const structure = await FeeStructureModel.findById(id).exec();
+    if (!structure) {
+      throw new NotFoundException('Fee structure not found');
+    }
+
+    const studentFilter: any = { currentClass: structure.class };
+    if (structure.section) studentFilter.currentSection = structure.section;
+    const students = await StudentModel.find(studentFilter)
+      .select('transportInfo')
+      .lean()
+      .exec();
+    const transportUsers = students.filter(student => student.transportInfo?.usesTransport === true);
+    const personalizedComponents = structure.components.filter(component =>
+      component.pricingType === FeeComponentPricingType.DISTANCE_TIERED ||
+      component.appliesTo === FeeComponentApplicability.TRANSPORT_USERS,
+    );
+
+    return {
+      totalStudents: students.length,
+      transportUsers: transportUsers.length,
+      missingDistanceCount: personalizedComponents.some(component =>
+        component.pricingType === FeeComponentPricingType.DISTANCE_TIERED,
+      ) ? transportUsers.filter(student =>
+        typeof student.transportInfo?.distanceKm !== 'number' ||
+        !Number.isFinite(student.transportInfo.distanceKm) ||
+        student.transportInfo.distanceKm < 0,
+      ).length : 0,
+      components: personalizedComponents.map(component => {
+        const isDistanceTiered = component.pricingType === FeeComponentPricingType.DISTANCE_TIERED;
+        const tierCounts = (component.distanceTiers || []).map((tier, index) => {
+          const previousMax = index > 0 ? component.distanceTiers![index - 1].maxDistanceKm : null;
+          const label = tier.maxDistanceKm == null
+            ? previousMax == null ? 'All distances' : `Over ${previousMax} km`
+            : previousMax == null
+              ? `0-${tier.maxDistanceKm} km`
+              : `Over ${previousMax}-${tier.maxDistanceKm} km`;
+          const studentCount = transportUsers.filter(student => {
+            const distanceKm = student.transportInfo?.distanceKm;
+            if (typeof distanceKm !== 'number' || !Number.isFinite(distanceKm) || distanceKm < 0) {
+              return false;
+            }
+            return (previousMax == null || distanceKm > previousMax) &&
+              (tier.maxDistanceKm == null || distanceKm <= tier.maxDistanceKm);
+          }).length;
+          return { label, amount: tier.amount, studentCount };
+        });
+
+        return {
+          name: component.name,
+          pricingType: component.pricingType || FeeComponentPricingType.FIXED,
+          eligibleStudents: transportUsers.length,
+          tiers: isDistanceTiered ? tierCounts : [],
+        };
+      }),
+    };
+  }
+
   /**
    * Update fee structure
    */
@@ -1142,7 +1221,8 @@ export class FeesService {
 
     const updateData: any = { ...dto };
     if (dto.components) {
-      updateData.totalAmount = dto.components.reduce((sum, comp) => sum + comp.amount, 0);
+      updateData.components = this.normalizeFeeComponents(dto.components);
+      updateData.totalAmount = getFeeStructureStartingAmount(updateData.components);
     }
 
     const structure = await FeeStructureModel.findByIdAndUpdate(id, updateData, { new: true })
@@ -1176,6 +1256,23 @@ export class FeesService {
   /**
    * Generate fees for all students in a class/section from a fee structure
    */
+  /**
+   * Students who should receive fees: currently enrolled ones only
+   * (not graduated, dropped, transferred out, rejected or still pending approval).
+   */
+  static billableStudentFilter(classId: any, section?: string | null): any {
+    const filter: any = {
+      currentClass: classId,
+      $or: [
+        { status: { $in: [StudentStatus.ACTIVE, StudentStatus.TRANSFERRED_IN] } },
+        { status: { $exists: false } },
+        { status: null },
+      ],
+    };
+    if (section) filter.currentSection = section;
+    return filter;
+  }
+
   async generateFeesFromStructure(
     dto: GenerateFeesFromStructureDto,
     schoolCode: string,
@@ -1201,10 +1298,7 @@ export class FeesService {
     }
 
     // Get students in this class/section
-    const studentFilter: any = { currentClass: structure.class };
-    if (structure.section) {
-      studentFilter.currentSection = structure.section;
-    }
+    const studentFilter: any = FeesService.billableStudentFilter(structure.class, structure.section);
     const students = await StudentModel.find(studentFilter).exec();
 
     if (students.length === 0) {
@@ -1224,13 +1318,16 @@ export class FeesService {
 
     const totalCreated: any[] = [];
     const totalErrors: any[] = [];
+    let skipped = 0;
 
     for (const periodNumber of periodsToGenerate) {
       // Generate period label if not provided
       const periodLabel = this.generatePeriodLabel(dto.periodType, periodNumber, dto.year);
 
       // Calculate due date
-      const dueDate = this.calculateDueDate(dto.periodType, periodNumber, dto.year, structure.dueDays[0] || 10);
+      const dueDate = (dto as any).dueDate
+        ? new Date((dto as any).dueDate)
+        : this.calculateDueDate(dto.periodType, periodNumber, dto.year, structure.dueDays[0] || 10);
 
       for (const student of students) {
         try {
@@ -1252,18 +1349,49 @@ export class FeesService {
             continue;
           }
 
-          // Create fee components from structure
-          const feeComponents = structure.components.map((comp: any) => ({
-            name: comp.name,
-            amount: comp.amount,
-            dueDate,
-            discount: 0,
-            discountReason: '',
-            fine: 0,
-            fineReason: '',
-          }));
+          const feeComponents: any[] = [];
+          let missingDistanceComponent: string | null = null;
+          for (const component of structure.components) {
+            const pricing = resolveFeeComponentPricing(component, student.transportInfo);
+            if (pricing.status === 'missing_distance') {
+              missingDistanceComponent = component.name;
+              break;
+            }
+            if (pricing.status === 'excluded') continue;
 
-          const totalAmount = structure.totalAmount;
+            feeComponents.push({
+              name: component.name,
+              amount: pricing.amount,
+              dueDate,
+              discount: 0,
+              discountReason: '',
+              fine: 0,
+              fineReason: '',
+              ...(pricing.distanceKm !== undefined ? {
+                calculationDetails: {
+                  pricingType: FeeComponentPricingType.DISTANCE_TIERED,
+                  distanceKm: pricing.distanceKm,
+                  distanceBand: pricing.distanceBand,
+                },
+              } : {}),
+            });
+          }
+
+          if (missingDistanceComponent) {
+            totalErrors.push({
+              studentId: student._id.toString(),
+              studentName: `${student.firstName} ${student.lastName}`,
+              periodNumber,
+              error: `Add this student's distance in Transport before charging ${missingDistanceComponent}`,
+            });
+            continue;
+          }
+          if (feeComponents.length === 0) {
+            skipped++;
+            continue;
+          }
+
+          const totalAmount = feeComponents.reduce((sum, component) => sum + component.amount, 0);
           const netAmount = totalAmount;
 
           const fee = new FeeModel({
@@ -1309,9 +1437,74 @@ export class FeesService {
       totalSuccess: totalCreated.length,
       failed: totalErrors.length,
       totalStudents: students.length,
+      skipped,
       periodsGenerated: periodsToGenerate.length,
       errors: totalErrors,
     };
+  }
+
+  private normalizeFeeComponents(components: FeeComponentDto[]): FeeComponent[] {
+    if (!Array.isArray(components) || components.length === 0) {
+      throw new BadRequestException('Add at least one fee component');
+    }
+
+    return components.map(component => {
+      const pricingType = component.pricingType || FeeComponentPricingType.FIXED;
+      const appliesTo = pricingType === FeeComponentPricingType.DISTANCE_TIERED
+        ? FeeComponentApplicability.TRANSPORT_USERS
+        : component.appliesTo || FeeComponentApplicability.ALL_STUDENTS;
+
+      if (pricingType === FeeComponentPricingType.FIXED) {
+        if (typeof component.amount !== 'number' || !Number.isFinite(component.amount) || component.amount < 0) {
+          throw new BadRequestException(`Enter a valid amount for fee component ${component.name}`);
+        }
+        return {
+          ...component,
+          isOptional: component.isOptional ?? false,
+          amount: component.amount,
+          pricingType,
+          appliesTo,
+          distanceTiers: [],
+        };
+      }
+
+      const tiers = component.distanceTiers || [];
+      if (tiers.length === 0) {
+        throw new BadRequestException(`Add distance bands for fee component ${component.name}`);
+      }
+
+      let previousMax = 0;
+      tiers.forEach((tier, tierIndex) => {
+        if (typeof tier.amount !== 'number' || !Number.isFinite(tier.amount) || tier.amount < 0) {
+          throw new BadRequestException(`Enter a valid amount in every distance band for ${component.name}`);
+        }
+        if (tier.maxDistanceKm == null) {
+          if (tierIndex !== tiers.length - 1) {
+            throw new BadRequestException(`Only the last distance band may have no upper limit for ${component.name}`);
+          }
+        } else {
+          if (!Number.isFinite(tier.maxDistanceKm) || tier.maxDistanceKm <= previousMax) {
+            throw new BadRequestException(`Distance bands must increase without gaps or overlaps for ${component.name}`);
+          }
+          previousMax = tier.maxDistanceKm;
+        }
+      });
+      if (tiers[tiers.length - 1].maxDistanceKm != null) {
+        throw new BadRequestException(`Add an open-ended last distance band for ${component.name}`);
+      }
+
+      return {
+        ...component,
+        isOptional: component.isOptional ?? false,
+        amount: 0,
+        pricingType,
+        appliesTo,
+        distanceTiers: tiers.map(tier => ({
+          maxDistanceKm: tier.maxDistanceKm ?? null,
+          amount: tier.amount,
+        })),
+      };
+    });
   }
 
   /**

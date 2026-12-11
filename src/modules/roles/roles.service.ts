@@ -192,22 +192,25 @@ export class RolesService {
   async initializeDefaultRoles(context: TenantContext, createdById?: string): Promise<Role[]> {
     const RoleModel = await this.getRoleModel(context);
     const existingRoles = await RoleModel.find().exec();
-    
-    if (existingRoles.length > 0) {
-      this.logger.warn(`Default roles already exist for ${context.schoolCode}`);
+
+    const existingRoleCodes = new Set(existingRoles.map((role) => role.code));
+    const missingRoles = DEFAULT_SCHOOL_ROLES
+      .filter((role) => !existingRoleCodes.has(role.code))
+      .map((role) => ({
+        ...role,
+        isActive: true,
+        createdBy: createdById ? new Types.ObjectId(createdById) : undefined,
+      }));
+
+    if (missingRoles.length === 0) {
+      this.logger.log(`Default roles are up to date for ${context.schoolCode}`);
       return existingRoles;
     }
 
-    const roles = DEFAULT_SCHOOL_ROLES.map((role) => ({
-      ...role,
-      isActive: true,
-      createdBy: createdById ? new Types.ObjectId(createdById) : undefined,
-    }));
+    const createdRoles = await RoleModel.insertMany(missingRoles);
+    this.logger.log(`Initialized ${createdRoles.length} missing default roles for ${context.schoolCode}`);
 
-    const createdRoles = await RoleModel.insertMany(roles);
-    this.logger.log(`Initialized ${createdRoles.length} default roles for ${context.schoolCode}`);
-    
-    return createdRoles;
+    return [...existingRoles, ...createdRoles];
   }
 
   /**

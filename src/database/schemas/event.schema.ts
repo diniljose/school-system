@@ -11,6 +11,7 @@ export enum EventType {
   EXAM = 'exam',
   MEETING = 'meeting',
   CELEBRATION = 'celebration',
+  COMPETITION = 'competition',
   OTHER = 'other',
 }
 
@@ -86,6 +87,12 @@ export class SchoolEvent {
 
   @Prop()
   recurringPattern: string; // e.g., 'weekly', 'monthly', 'yearly'
+
+  @Prop({ min: 0 })
+  budget: number;
+
+  @Prop()
+  notes: string;
 
   @Prop()
   color: string; // For calendar display

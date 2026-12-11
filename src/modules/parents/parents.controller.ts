@@ -41,8 +41,9 @@ export class ParentsController {
   async create(
     @Body() createParentDto: CreateParentDto,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
   ) {
-    return this.parentsService.create(createParentDto, schoolId);
+    return this.parentsService.create(createParentDto, schoolId, schoolCode);
   }
 
   @Get()
@@ -52,8 +53,9 @@ export class ParentsController {
   async findAll(
     @Query() queryParentDto: QueryParentDto,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
   ) {
-    return this.parentsService.findAll(schoolId, queryParentDto);
+    return this.parentsService.findAll(schoolId, queryParentDto, schoolCode);
   }
 
   @Get('by-student/:studentId')

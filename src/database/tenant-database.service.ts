@@ -29,6 +29,9 @@ import { EnrollmentSchema } from './schemas/enrollment.schema';
 import { EventSchema } from './schemas/event.schema';
 import { ClassTeacherAssignmentSchema } from './schemas/class-teacher-assignment.schema';
 import { AuditLogSchema } from './schemas/audit-log.schema';
+import { SchoolSchema } from './schemas/school.schema';
+import { PromotionSchema } from './schemas/promotion.schema';
+import { TransferSchema } from './schemas/transfer.schema';
 
 // Schema registry for tenant databases
 const TENANT_SCHEMAS: Record<string, Schema> = {
@@ -52,6 +55,9 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   SchoolEvent: EventSchema,
   ClassTeacherAssignment: ClassTeacherAssignmentSchema,
   AuditLog: AuditLogSchema,
+  Promotion: PromotionSchema,
+  Transfer: TransferSchema,
+  School: SchoolSchema,
 };
 
 @Injectable()

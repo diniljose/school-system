@@ -7,9 +7,11 @@ import {
   TransportSchema,
 } from '../../database/schemas/transport.schema';
 import { Student, StudentSchema } from '../../database/schemas/student.schema';
+import { DatabaseModule } from '../../database/database/database.module';
 
 @Module({
   imports: [
+    DatabaseModule,
     MongooseModule.forFeature([
       { name: Transport.name, schema: TransportSchema },
       { name: Student.name, schema: StudentSchema },

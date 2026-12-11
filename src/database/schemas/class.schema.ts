@@ -17,6 +17,9 @@ export class Class {
   @Prop()
   description: string;
 
+  @Prop()
+  roomNumber: string;
+
   @Prop({ type: [Object], default: [] })
   sections: {
     name: string; // A, B, C

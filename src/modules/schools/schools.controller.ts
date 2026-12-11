@@ -102,8 +102,8 @@ export class SchoolsController {
   @ApiResponse({ status: 200, description: 'School approved successfully' })
   @ApiResponse({ status: 404, description: 'School not found' })
   @ApiResponse({ status: 400, description: 'School cannot be approved' })
-  async approveSchool(@Param('id') id: string, @Request() req) {
-    return this.schoolsService.approveSchool(id, req.user.id);
+  async approveSchool(@Param('id') id: string, @Request() req, @Body('currency') currency?: string) {
+    return this.schoolsService.approveSchool(id, req.user.id, currency);
   }
 
   @Post(':id/reject')
@@ -149,8 +149,10 @@ export class SchoolsController {
   @ApiOperation({ summary: 'Get school by ID' })
   @ApiResponse({ status: 200, description: 'School retrieved successfully' })
   @ApiResponse({ status: 404, description: 'School not found' })
-  findOne(@Param('id') id: string) {
-    return this.schoolsService.findById(id);
+  async findOne(@Param('id') id: string) {
+    const school: any = await this.schoolsService.findById(id);
+    const plain = typeof school?.toObject === 'function' ? school.toObject() : school;
+    return { ...plain, hasFees: await this.schoolsService.hasFees(school) };
   }
 
   @Patch(':id')
@@ -162,8 +164,8 @@ export class SchoolsController {
     status: 409,
     description: 'School code or slug already exists',
   })
-  update(@Param('id') id: string, @Body() updateSchoolDto: UpdateSchoolDto) {
-    return this.schoolsService.update(id, updateSchoolDto);
+  update(@Param('id') id: string, @Body() updateSchoolDto: UpdateSchoolDto, @CurrentUser('role') role: string) {
+    return this.schoolsService.update(id, updateSchoolDto, role);
   }
 
   @Delete(':id')
@@ -183,8 +185,9 @@ export class SchoolsController {
   updateSettings(
     @Param('id') id: string,
     @Body() updateSettingsDto: UpdateSettingsDto,
+    @CurrentUser('role') role: string,
   ) {
-    return this.schoolsService.updateSettings(id, updateSettingsDto);
+    return this.schoolsService.updateSettings(id, updateSettingsDto, role);
   }
 
   @Patch(':id/features')

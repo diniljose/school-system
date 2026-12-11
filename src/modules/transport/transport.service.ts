@@ -7,22 +7,32 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Transport, TransportDocument, VehicleStatus } from '../../database/schemas/transport.schema';
-import { Student } from '../../database/schemas/student.schema';
+import { StudentDocument } from '../../database/schemas/student.schema';
 import {
   CreateTransportDto,
   UpdateTransportDto,
   QueryTransportDto,
   UpdateLocationDto,
   AssignStudentsDto,
+  QueryTransportStudentsDto,
+  UpdateStudentTransportDto,
 } from './dto';
 import { buildPaginatedResult, PaginatedResult } from '../../common/interfaces/paginated-result.interface';
+import { TenantDatabaseService } from '../../database/tenant-database.service';
 
 @Injectable()
 export class TransportService {
   constructor(
     @InjectModel(Transport.name) private transportModel: Model<TransportDocument>,
-    @InjectModel(Student.name) private studentModel: Model<any>,
+    private tenantDatabaseService: TenantDatabaseService,
   ) {}
+
+  private getStudentModel(schoolCode: string) {
+    if (!schoolCode) {
+      throw new BadRequestException('A school context is required to manage transport students');
+    }
+    return this.tenantDatabaseService.getTenantModel<StudentDocument>(schoolCode, 'Student');
+  }
 
   /**
    * Create a new transport vehicle/route
@@ -133,13 +143,17 @@ export class TransportService {
    * Delete a vehicle/route
    */
   async remove(schoolId: string, id: string): Promise<void> {
-    const result = await this.transportModel.findOneAndDelete({
+    const vehicle = await this.transportModel.findOne({
       _id: new Types.ObjectId(id),
       school: new Types.ObjectId(schoolId),
     });
-    if (!result) {
+    if (!vehicle) {
       throw new NotFoundException('Transport vehicle not found');
     }
+    if (vehicle.assignedStudents?.length) {
+      throw new BadRequestException('Remove assigned students before deleting this route');
+    }
+    await vehicle.deleteOne();
   }
 
   /**
@@ -271,36 +285,188 @@ export class TransportService {
   // Student Assignment
   // ————————————————————————————————————————————————————
 
+  async getStudentRoster(schoolId: string, schoolCode: string, vehicleId: string) {
+    const vehicle = await this.transportModel
+      .findOne({ _id: new Types.ObjectId(vehicleId), school: new Types.ObjectId(schoolId) })
+      .select('vehicleNumber routeName capacity assignedStudents')
+      .lean()
+      .exec();
+    if (!vehicle) {
+      throw new NotFoundException('Transport vehicle not found');
+    }
+
+    const assignments = vehicle.assignedStudents || [];
+    const studentIds = assignments.map((assignment: any) => assignment.student);
+    const StudentModel = await this.getStudentModel(schoolCode);
+    const students = await StudentModel.find({ _id: { $in: studentIds } })
+      .select('firstName lastName admissionNumber currentClass currentSection transportInfo status')
+      .lean()
+      .exec();
+    const studentsById = new Map(students.map((student: any) => [student._id.toString(), student]));
+    const assignedStudents = assignments.flatMap((assignment: any) => {
+      const student = studentsById.get(assignment.student.toString());
+      return student ? [{
+        ...student,
+        transportInfo: student.transportInfo,
+        stop: assignment.stop || '',
+        pickupTime: assignment.pickupTime || '',
+        dropTime: assignment.dropTime || '',
+      }] : [];
+    });
+
+    return {
+      vehicle: {
+        _id: vehicle._id,
+        vehicleNumber: vehicle.vehicleNumber,
+        routeName: vehicle.routeName,
+        capacity: vehicle.capacity,
+      },
+      assignedStudents,
+      assignedCount: assignments.length,
+      unresolvedCount: assignments.length - assignedStudents.length,
+      availableSeats: Math.max(0, vehicle.capacity - assignments.length),
+    };
+  }
+
+  async getEligibleStudents(
+    schoolId: string,
+    schoolCode: string,
+    vehicleId: string,
+    query: QueryTransportStudentsDto,
+  ) {
+    const vehicleExists = await this.transportModel.exists({
+      _id: new Types.ObjectId(vehicleId),
+      school: new Types.ObjectId(schoolId),
+    });
+    if (!vehicleExists) {
+      throw new NotFoundException('Transport vehicle not found');
+    }
+
+    const StudentModel = await this.getStudentModel(schoolCode);
+    const page = query.page || 1;
+    const limit = query.limit || 30;
+    const vehicles = await this.transportModel
+      .find({ school: new Types.ObjectId(schoolId) })
+      .select('assignedStudents.student')
+      .lean()
+      .exec();
+    const assignedIds = vehicles.flatMap((vehicle: any) =>
+      (vehicle.assignedStudents || []).map((assignment: any) => assignment.student),
+    );
+    const filter: any = {
+      _id: { $nin: assignedIds },
+      status: 'active',
+    };
+
+    if (query.classId) filter.currentClass = new Types.ObjectId(query.classId);
+    if (query.section) filter.currentSection = query.section;
+    if (query.search?.trim()) {
+      const escapedSearch = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const search = new RegExp(escapedSearch, 'i');
+      filter.$or = [
+        { firstName: search },
+        { lastName: search },
+        { admissionNumber: search },
+      ];
+    }
+
+    const [students, total] = await Promise.all([
+      StudentModel.find(filter)
+        .select('firstName lastName admissionNumber currentClass currentSection')
+        .sort({ firstName: 1, lastName: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean()
+        .exec(),
+      StudentModel.countDocuments(filter).exec(),
+    ]);
+
+    return buildPaginatedResult(students as any[], total, page, limit);
+  }
+
+  async updateStudentDistance(
+    schoolId: string,
+    schoolCode: string,
+    vehicleId: string,
+    studentId: string,
+    dto: UpdateStudentTransportDto,
+  ) {
+    const assignmentExists = await this.transportModel.exists({
+      _id: new Types.ObjectId(vehicleId),
+      school: new Types.ObjectId(schoolId),
+      'assignedStudents.student': new Types.ObjectId(studentId),
+    });
+    if (!assignmentExists) {
+      throw new NotFoundException('Student is not assigned to this route');
+    }
+
+    const StudentModel = await this.getStudentModel(schoolCode);
+    const student = await StudentModel.findByIdAndUpdate(
+      studentId,
+      {
+        $set: {
+          'transportInfo.usesTransport': true,
+          'transportInfo.distanceKm': dto.distanceKm,
+        },
+      },
+      { new: true, runValidators: true },
+    )
+      .select('firstName lastName admissionNumber transportInfo')
+      .lean()
+      .exec();
+    if (!student) {
+      throw new NotFoundException('Student record not found');
+    }
+    return student;
+  }
+
   /**
    * Assign students to a vehicle/route
    */
   async assignStudents(
     schoolId: string,
+    schoolCode: string,
     id: string,
     dto: AssignStudentsDto,
   ): Promise<TransportDocument> {
-    const transport = await this.findById(schoolId, id);
+    const transport = await this.transportModel
+      .findOne({ _id: new Types.ObjectId(id), school: new Types.ObjectId(schoolId) })
+      .exec();
+    if (!transport) {
+      throw new NotFoundException('Transport vehicle not found');
+    }
+
+    const requestedAssignments: { studentId: string; distanceKm?: number; stop?: string }[] =
+      dto.students || (dto.studentIds || []).map(studentId => ({ studentId }));
+    if (requestedAssignments.length === 0) {
+      throw new BadRequestException('Select at least one student to assign');
+    }
+    const studentIds = requestedAssignments.map(assignment => assignment.studentId);
+    if (new Set(studentIds).size !== studentIds.length) {
+      throw new BadRequestException('A student can only be selected once');
+    }
 
     // Check capacity
     const currentCount = transport.assignedStudents?.length || 0;
-    if (currentCount + dto.studentIds.length > transport.capacity) {
+    if (currentCount + studentIds.length > transport.capacity) {
       throw new BadRequestException(
-        `Cannot assign ${dto.studentIds.length} students. Vehicle capacity is ${transport.capacity}, currently ${currentCount} assigned.`,
+        `Cannot assign ${studentIds.length} students. Vehicle capacity is ${transport.capacity}, currently ${currentCount} assigned.`,
       );
     }
 
     // Verify students exist
-    const students = await this.studentModel
+    const StudentModel = await this.getStudentModel(schoolCode);
+    const students = await StudentModel
       .find({
-        _id: { $in: dto.studentIds.map((sid) => new Types.ObjectId(sid)) },
-        school: new Types.ObjectId(schoolId),
+        _id: { $in: studentIds.map((sid) => new Types.ObjectId(sid)) },
+        status: 'active',
       })
       .select('_id')
       .lean()
       .exec();
 
-    if (students.length !== dto.studentIds.length) {
-      throw new BadRequestException('One or more student IDs are invalid');
+    if (students.length !== studentIds.length) {
+      throw new BadRequestException('One or more students are inactive or no longer available');
     }
 
     // Check if any student is already assigned to another vehicle
@@ -308,7 +474,7 @@ export class TransportService {
       .find({
         school: new Types.ObjectId(schoolId),
         _id: { $ne: new Types.ObjectId(id) },
-        'assignedStudents.student': { $in: dto.studentIds.map((s) => new Types.ObjectId(s)) },
+        'assignedStudents.student': { $in: studentIds.map((studentId) => new Types.ObjectId(studentId)) },
       })
       .select('vehicleNumber assignedStudents.student')
       .lean()
@@ -319,22 +485,47 @@ export class TransportService {
         `Some students are already assigned to vehicle(s): ${alreadyAssigned.map((v) => v.vehicleNumber).join(', ')}`,
       );
     }
+    const alreadyOnThisRoute = transport.assignedStudents?.some(assignment =>
+      studentIds.includes(assignment.student.toString()),
+    );
+    if (alreadyOnThisRoute) {
+      throw new ConflictException('One or more selected students are already assigned to this route');
+    }
 
-    const newAssignments = dto.studentIds.map((sid) => ({
-      student: new Types.ObjectId(sid),
-      stop: '',
+    const newAssignments = requestedAssignments.map((assignment) => ({
+      student: new Types.ObjectId(assignment.studentId),
+      stop: assignment.stop || '',
       pickupTime: '',
       dropTime: '',
     }));
 
     const updated = await this.transportModel
-      .findByIdAndUpdate(
-        id,
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          school: new Types.ObjectId(schoolId),
+          'assignedStudents.student': { $nin: studentIds.map((studentId) => new Types.ObjectId(studentId)) },
+        },
         { $push: { assignedStudents: { $each: newAssignments } } },
         { new: true },
       )
-      .populate('assignedStudents.student', 'firstName lastName admissionNumber')
       .exec();
+    if (!updated) {
+      throw new ConflictException('One or more students were assigned to this route by another user');
+    }
+
+    await StudentModel.bulkWrite(requestedAssignments.map((assignment) => {
+      const fields: Record<string, boolean | number> = { 'transportInfo.usesTransport': true };
+      if (assignment.distanceKm !== undefined) {
+        fields['transportInfo.distanceKm'] = assignment.distanceKm;
+      }
+      return {
+        updateOne: {
+          filter: { _id: new Types.ObjectId(assignment.studentId) },
+          update: { $set: fields },
+        },
+      };
+    }));
 
     return updated;
   }
@@ -344,9 +535,21 @@ export class TransportService {
    */
   async removeStudent(
     schoolId: string,
+    schoolCode: string,
     vehicleId: string,
     studentId: string,
   ): Promise<TransportDocument> {
+    const vehicle = await this.transportModel.findOne({
+      _id: new Types.ObjectId(vehicleId),
+      school: new Types.ObjectId(schoolId),
+    });
+    if (!vehicle) {
+      throw new NotFoundException('Transport vehicle not found');
+    }
+    const hadAssignment = vehicle.assignedStudents?.some(
+      assignment => assignment.student.toString() === studentId,
+    ) || false;
+
     const transport = await this.transportModel
       .findOneAndUpdate(
         { _id: new Types.ObjectId(vehicleId), school: new Types.ObjectId(schoolId) },
@@ -357,11 +560,26 @@ export class TransportService {
         },
         { new: true },
       )
-      .populate('assignedStudents.student', 'firstName lastName admissionNumber')
       .exec();
 
     if (!transport) {
       throw new NotFoundException('Transport vehicle not found');
+    }
+    if (hadAssignment) {
+      const remainsAssigned = await this.transportModel.exists({
+        school: new Types.ObjectId(schoolId),
+        'assignedStudents.student': new Types.ObjectId(studentId),
+      });
+      if (!remainsAssigned) {
+        const StudentModel = await this.getStudentModel(schoolCode);
+        await StudentModel.updateOne(
+          { _id: new Types.ObjectId(studentId) },
+          {
+            $set: { 'transportInfo.usesTransport': false },
+            $unset: { 'transportInfo.distanceKm': '' },
+          },
+        ).exec();
+      }
     }
     return transport;
   }
@@ -369,17 +587,26 @@ export class TransportService {
   /**
    * Get a student's transport assignment
    */
-  async getStudentTransport(schoolId: string, studentId: string) {
+  async getStudentTransport(schoolId: string, schoolCode: string, studentId: string) {
     const transport = await this.transportModel
       .findOne({
         school: new Types.ObjectId(schoolId),
         'assignedStudents.student': new Types.ObjectId(studentId),
       })
-      .populate('assignedStudents.student', 'firstName lastName')
       .lean()
       .exec();
 
-    return transport;
+    if (!transport) return null;
+
+    const StudentModel = await this.getStudentModel(schoolCode);
+    const student = await StudentModel.findById(studentId)
+      .select('firstName lastName admissionNumber currentClass currentSection transportInfo')
+      .lean()
+      .exec();
+    const assignment = transport.assignedStudents?.find(
+      (item: any) => item.student.toString() === studentId,
+    );
+    return { ...transport, student, assignment };
   }
 
   // ————————————————————————————————————————————————————

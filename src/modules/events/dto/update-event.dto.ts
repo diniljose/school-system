@@ -7,6 +7,8 @@ import {
   IsBoolean,
   IsArray,
   IsMongoId,
+  IsNumber,
+  Min,
 } from 'class-validator';
 import {
   EventType,
@@ -81,6 +83,32 @@ export class UpdateEventDto {
   @IsOptional()
   @IsBoolean()
   isHoliday?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isRecurring?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  recurringPattern?: string;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  budget?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiPropertyOptional({ description: 'Academic Year ID' })
+  @IsOptional()
+  @IsMongoId()
+  academicYearId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

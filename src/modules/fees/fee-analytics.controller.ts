@@ -1,0 +1,40 @@
+import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { FeeAnalyticsService } from './fee-analytics.service';
+
+/**
+ * Kept on its own path (`/fee-analytics`) so it can never collide with
+ * `/fees/:id` in FeesController.
+ */
+@ApiTags('Fees')
+@ApiBearerAuth()
+@Controller('fee-analytics')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+export class FeeAnalyticsController {
+  constructor(private readonly analytics: FeeAnalyticsService) {}
+
+  @Get()
+  @RequirePermissions('fee:view')
+  @ApiOperation({ summary: 'Fee analytics: summary, monthly trend, class/section, fee heads, payment modes, overdue aging' })
+  @ApiQuery({ name: 'classId', required: false, description: 'When set, breakdown is by section' })
+  @ApiQuery({ name: 'academicYearId', required: false })
+  @ApiQuery({ name: 'months', required: false, description: 'Trend length, 3-24 (default 12)' })
+  @ApiQuery({ name: 'tz', required: false, description: 'IANA time zone, e.g. Asia/Riyadh' })
+  @ApiQuery({ name: 'schoolCode', required: false, description: 'Platform admins only' })
+  get(
+    @CurrentUser() user: any,
+    @Query('classId') classId?: string,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('months') months?: string,
+    @Query('tz') tz?: string,
+    @Query('schoolCode') schoolCode?: string,
+  ) {
+    const code = user?.role === 'platform_admin' ? schoolCode : user?.schoolCode;
+    if (!code) throw new BadRequestException('A school context is required for fee analytics.');
+    return this.analytics.getAnalytics(code, { classId, academicYearId, months: Number(months) || 12, tz });
+  }
+}

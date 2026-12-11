@@ -22,6 +22,7 @@ describe('AttendanceService class register marking', () => {
     existingAttendance = { records: [], save: jest.fn().mockResolvedValue(undefined) };
     attendanceModel = {
       findOne: jest.fn().mockResolvedValue(existingAttendance),
+      aggregate: jest.fn().mockResolvedValue([]),
     };
     const rosterQuery = {
       project: jest.fn().mockReturnThis(),
@@ -162,5 +163,34 @@ describe('AttendanceService class register marking', () => {
       status: AttendanceStatus.ABSENT,
       remarks: 'Transferred after this date',
     });
+  });
+
+  it('groups daily summaries using the server timezone', async () => {
+    attendanceModel.aggregate.mockResolvedValue([
+      {
+        _id: '2026-12-04',
+        present: 2,
+        absent: 1,
+        late: 0,
+        halfDay: 0,
+        excused: 0,
+        total: 3,
+      },
+    ]);
+
+    const result = await service.getDailySummary(
+      schoolId.toString(),
+      '2026-12-04',
+      '2026-12-04',
+      classId.toString(),
+      'A',
+    );
+
+    const pipeline = attendanceModel.aggregate.mock.calls[0][0];
+    const groupStage = pipeline.find((stage: any) => stage.$group);
+    expect(groupStage.$group._id.$dateToString.timezone).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    expect(result.data[0].date).toBe('2026-12-04');
   });
 });

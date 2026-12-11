@@ -69,11 +69,16 @@ export class ResultsController {
     @Body() bulkResultDto: BulkResultDto,
     @CurrentUser('school') schoolId: string,
     @CurrentUser('id') userId: string,
+    @Req() req: Request,
   ) {
     return this.resultsService.bulkCreate(
       bulkResultDto.results,
       schoolId,
       userId,
+      {
+        schoolCode: (req as any).user?.schoolCode,
+        isTenantUser: (req as any).user?.isTenantUser,
+      },
     );
   }
 

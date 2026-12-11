@@ -375,9 +375,21 @@ export class TeachersService {
       updateQuery.school = schoolId;
     }
 
+    const updateData: any = { ...updateTeacherDto };
+    if (updateData.qualification && !updateData.qualifications?.length) {
+      updateData.qualifications = [
+        {
+          degree: updateData.qualification,
+          institution: 'N/A',
+          year: new Date().getFullYear(),
+        },
+      ];
+    }
+    delete updateData.qualification;
+
     const teacher = await teacherModel.findOneAndUpdate(
       updateQuery,
-      { $set: updateTeacherDto },
+      { $set: updateData },
       { new: true },
     );
 

@@ -14,19 +14,25 @@ import { CreateParentDto } from './dto/create-parent.dto';
 import { UpdateParentDto } from './dto/update-parent.dto';
 import { QueryParentDto } from './dto/query-parent.dto';
 import { LinkChildDto } from './dto/link-child.dto';
+import { TenantDatabaseService } from '../../database/tenant-database.service';
 
 @Injectable()
 export class ParentsService {
   constructor(
     @InjectModel(Parent.name) private parentModel: Model<ParentDocument>,
     @InjectModel(Student.name) private studentModel: Model<StudentDocument>,
+    private tenantDatabaseService: TenantDatabaseService,
   ) {}
 
   async create(
     createParentDto: CreateParentDto,
     schoolId: string,
+    schoolCode?: string,
   ): Promise<Parent> {
-    const existingParent = await this.parentModel.findOne({
+    const ParentModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<ParentDocument>(schoolCode, 'Parent')
+      : this.parentModel;
+    const existingParent = await ParentModel.findOne({
       school: schoolId,
       email: createParentDto.email,
     });
@@ -35,7 +41,7 @@ export class ParentsService {
       throw new BadRequestException('Parent with this email already exists');
     }
 
-    const parent = new this.parentModel({
+    const parent = new ParentModel({
       ...createParentDto,
       school: schoolId,
     });
@@ -43,8 +49,14 @@ export class ParentsService {
     return parent.save();
   }
 
-  async findAll(schoolId: string, filters: QueryParentDto) {
-    const query: any = { school: schoolId };
+  async findAll(schoolId: string, filters: QueryParentDto, schoolCode?: string) {
+    const ParentModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<ParentDocument>(schoolCode, 'Parent')
+      : this.parentModel;
+    const StudentModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<StudentDocument>(schoolCode, 'Student')
+      : this.studentModel;
+    const query: any = {};
 
     if (filters.relationship) {
       query.relationship = filters.relationship;
@@ -72,13 +84,13 @@ export class ParentsService {
     const skip = (page - 1) * limit;
 
     const [parents, total] = await Promise.all([
-      this.parentModel
+      ParentModel
         .find(query)
         .populate('children', 'firstName lastName admissionNumber currentClass')
         .skip(skip)
         .limit(limit)
         .sort({ firstName: 1 }),
-      this.parentModel.countDocuments(query),
+      ParentModel.countDocuments(query),
     ]);
 
     return {

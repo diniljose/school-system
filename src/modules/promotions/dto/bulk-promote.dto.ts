@@ -2,20 +2,20 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsMongoId } from 'class-validator';
 
 export class BulkPromoteDto {
-  @ApiProperty()
-  @IsNotEmpty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  classId: string;
+  classId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   section?: string;
 
-  @ApiProperty()
-  @IsNotEmpty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  toClassId: string;
+  toClassId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

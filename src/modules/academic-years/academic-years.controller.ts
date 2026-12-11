@@ -59,11 +59,17 @@ export class AcademicYearsController {
   })
   @ApiResponse({ status: 201, description: 'Academic year created or already exists' })
   quickCreate(@Body() dto: QuickCreateAcademicYearDto, @Request() req) {
-    return this.academicYearsService.quickCreate(dto.name, {
-      schoolId: req.user.school,
-      schoolCode: req.user.schoolCode,
-      isTenantUser: req.user.isTenantUser,
-    });
+    return this.academicYearsService.quickCreate(
+      dto.name,
+      {
+        schoolId: req.user.school,
+        schoolCode: req.user.schoolCode,
+        isTenantUser: req.user.isTenantUser,
+      },
+      dto.isCurrent,
+      dto.startYear,
+      dto.endYear,
+    );
   }
 
   @Get()

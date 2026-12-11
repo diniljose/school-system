@@ -252,35 +252,56 @@ export class DashboardService {
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
 
-    const feeStats = await feeModel.aggregate([
+    // Fee money fields are netAmount / paidAmount / balanceAmount (there is no `amount`).
+    // Revenue = money actually received (payments[] by date), so partial payments count.
+    const NET = { $ifNull: ['$netAmount', { $ifNull: ['$totalAmount', 0] }] };
+    const BAL = {
+      $cond: [{ $eq: ['$status', 'waived'] }, 0,
+        { $max: [0, { $ifNull: ['$balanceAmount', { $subtract: [NET, { $ifNull: ['$paidAmount', 0] }] }] }] }],
+    };
+    const PAY_EVENTS = {
+      $cond: [
+        { $gt: [{ $size: { $ifNull: ['$payments', []] } }, 0] },
+        '$payments',
+        { $cond: [{ $gt: [{ $ifNull: ['$paidAmount', 0] }, 0] },
+          [{ amount: '$paidAmount', date: { $ifNull: ['$markedPaidAt', '$updatedAt'] } }], []] },
+      ],
+    };
+    const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+
+    const [feeAgg] = await feeModel.aggregate([
+      { $match: baseFilter },
       {
-        $match: {
-          ...baseFilter,
-          dueDate: { $gte: monthStart, $lte: monthEnd },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalFees: { $sum: '$amount' },
-          paidFees: {
-            $sum: {
-              $cond: [{ $eq: ['$status', 'paid'] }, '$amount', 0],
-            },
-          },
-          pendingFees: {
-            $sum: {
-              $cond: [{ $ne: ['$status', 'paid'] }, '$amount', 0],
-            },
-          },
+        $facet: {
+          overall: [
+            { $group: { _id: null, billed: { $sum: NET }, collected: { $sum: { $ifNull: ['$paidAmount', 0] } }, outstanding: { $sum: BAL } } },
+          ],
+          dueThisMonth: [
+            { $match: { dueDate: { $gte: monthStart, $lte: monthEnd } } },
+            { $group: { _id: null, billed: { $sum: NET }, outstanding: { $sum: BAL } } },
+          ],
+          overdue: [
+            { $match: { dueDate: { $lt: today }, status: { $nin: ['paid', 'waived'] } } },
+            { $group: { _id: null, amount: { $sum: BAL }, students: { $addToSet: '$student' } } },
+          ],
+          received: [
+            { $project: { ev: PAY_EVENTS } },
+            { $unwind: '$ev' },
+            { $match: { 'ev.date': { $gte: lastMonthStart, $lte: monthEnd } } },
+            { $group: { _id: { $cond: [{ $gte: ['$ev.date', monthStart] }, 'this', 'last'] }, amount: { $sum: { $ifNull: ['$ev.amount', 0] } } } },
+          ],
         },
       },
     ]);
-
-    const feeCollectionStats = feeStats[0] || {
-      totalFees: 0,
-      paidFees: 0,
-      pendingFees: 0,
+    const overall = feeAgg?.overall?.[0] || { billed: 0, collected: 0, outstanding: 0 };
+    const dueThisMonth = feeAgg?.dueThisMonth?.[0] || { billed: 0, outstanding: 0 };
+    const overdue = feeAgg?.overdue?.[0] || { amount: 0, students: [] };
+    const receivedThis = feeAgg?.received?.find((r: any) => r._id === 'this')?.amount || 0;
+    const receivedLast = feeAgg?.received?.find((r: any) => r._id === 'last')?.amount || 0;
+    const feeCollectionStats = {
+      totalFees: overall.billed,
+      paidFees: overall.collected,
+      pendingFees: overall.outstanding,
     };
 
     // Get enrollment stats
@@ -368,6 +389,7 @@ export class DashboardService {
           },
         },
         fees: {
+          // Kept for older clients: now the real overall figures
           thisMonth: {
             total: feeCollectionStats.totalFees,
             collected: feeCollectionStats.paidFees,
@@ -376,6 +398,20 @@ export class DashboardService {
               feeCollectionStats.totalFees > 0
                 ? ((feeCollectionStats.paidFees / feeCollectionStats.totalFees) * 100).toFixed(2)
                 : 0,
+          },
+          overall: {
+            billed: overall.billed,
+            collected: overall.collected,
+            outstanding: overall.outstanding,
+            overdue: overdue.amount,
+            overdueStudents: (overdue.students || []).length,
+          },
+          month: {
+            received: receivedThis,
+            receivedLastMonth: receivedLast,
+            change: receivedLast > 0 ? Number((((receivedThis - receivedLast) / receivedLast) * 100).toFixed(1)) : null,
+            dueBilled: dueThisMonth.billed,
+            dueOutstanding: dueThisMonth.outstanding,
           },
         },
         enrollments: {

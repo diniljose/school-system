@@ -1,14 +1,43 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class QuickCreateAcademicYearDto {
-  @ApiProperty({ description: 'Academic year label, for example 2024-25' })
+  @ApiProperty({ description: 'Academic year label' })
   @IsNotEmpty()
   @IsString()
-  @MinLength(6)
-  @MaxLength(15)
-  @Matches(/^\d{4}\s*[-/]\s*(\d{2}|\d{4})$/, {
-    message: 'Enter the year as YYYY-YY or YYYY-YYYY',
-  })
+  @MinLength(1)
+  @MaxLength(80)
   name: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isCurrent?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1900, maximum: 9999 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1900)
+  @Max(9999)
+  startYear?: number;
+
+  @ApiPropertyOptional({ minimum: 1900, maximum: 9999 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1900)
+  @Max(9999)
+  endYear?: number;
 }

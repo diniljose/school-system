@@ -12,6 +12,7 @@ import {
   Min,
   IsObject,
   IsDateString,
+  IsInt,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { VehicleStatus } from '../../../database/schemas/transport.schema';
@@ -114,6 +115,7 @@ export class CreateTransportDto {
 
   @ApiProperty({ description: 'Seating capacity' })
   @IsNumber()
+  @IsInt()
   @Min(1)
   capacity: number;
 

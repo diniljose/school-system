@@ -14,6 +14,7 @@ export enum PaymentMethod {
   CARD = 'card',
   ONLINE = 'online',
   CHEQUE = 'cheque',
+  UPI = 'upi',
 }
 
 export class RecordPaymentDto {

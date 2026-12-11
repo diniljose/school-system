@@ -181,11 +181,14 @@ export class ExamsService {
       examData.resultPublishDate = new Date(createExamDto.resultPublishDate);
     }
 
-    const exam = new this.examModel(examData);
+    const ExamModel = context?.isTenantUser && context?.schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<ExamDocument>(context.schoolCode, 'Exam')
+      : this.examModel;
+    const exam = new ExamModel(examData);
     return exam.save();
   }
 
-  async findAll(queryDto: QueryExamDto, schoolId: string) {
+  async findAll(queryDto: QueryExamDto, schoolId: string, context?: TenantContext) {
     const {
       page = 1,
       limit = 20,
@@ -222,8 +225,11 @@ export class ExamsService {
 
     const skip = (page - 1) * limit;
 
+    const ExamModel = context?.isTenantUser && context?.schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<ExamDocument>(context.schoolCode, 'Exam')
+      : this.examModel;
     const [exams, total] = await Promise.all([
-      this.examModel
+      ExamModel
         .find(filter)
         .populate('academicYear', 'name year')
         // Note: Don't populate schedule.class and schedule.subject as they're in tenant DBs
@@ -232,7 +238,7 @@ export class ExamsService {
         .skip(skip)
         .limit(limit)
         .exec(),
-      this.examModel.countDocuments(filter).exec(),
+      ExamModel.countDocuments(filter).exec(),
     ]);
 
     return {
@@ -250,7 +256,6 @@ export class ExamsService {
         _id: new Types.ObjectId(id),
         school: new Types.ObjectId(schoolId),
       })
-      .populate('academicYear', 'name year')
       // Note: Don't populate schedule.class and schedule.subject - use denormalized fields
       .exec();
 
@@ -367,8 +372,6 @@ export class ExamsService {
 
     return this.examModel
       .findByIdAndUpdate(id, updateData, { new: true })
-      .populate('academicYear', 'name year')
-      .populate('classes', 'name grade')
       .exec();
   }
 

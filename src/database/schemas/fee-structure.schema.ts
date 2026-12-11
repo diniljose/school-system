@@ -23,6 +23,21 @@ export enum SplitOption {
   HALF_YEARLY = 'half_yearly', // Split into 2 payments
 }
 
+export enum FeeComponentPricingType {
+  FIXED = 'fixed',
+  DISTANCE_TIERED = 'distance_tiered',
+}
+
+export enum FeeComponentApplicability {
+  ALL_STUDENTS = 'all_students',
+  TRANSPORT_USERS = 'transport_users',
+}
+
+export interface FeeDistanceTier {
+  maxDistanceKm: number | null;
+  amount: number;
+}
+
 /**
  * Fee component definition within a structure
  */
@@ -31,6 +46,9 @@ export interface FeeComponent {
   amount: number;         // Amount for this component
   isOptional: boolean;    // If true, can be excluded for specific students
   description?: string;
+  pricingType?: FeeComponentPricingType;
+  appliesTo?: FeeComponentApplicability;
+  distanceTiers?: FeeDistanceTier[];
 }
 
 /**

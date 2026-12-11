@@ -58,8 +58,12 @@ export class ExamsController {
   async findAll(
     @Query() queryDto: QueryExamDto,
     @CurrentUser('school') schoolId: string,
+    @Req() req: Request,
   ) {
-    return this.examsService.findAll(queryDto, schoolId);
+    return this.examsService.findAll(queryDto, schoolId, {
+      schoolCode: (req as any).user?.schoolCode,
+      isTenantUser: (req as any).user?.isTenantUser,
+    });
   }
 
   @Get('upcoming')

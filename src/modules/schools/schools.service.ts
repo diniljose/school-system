@@ -3,8 +3,10 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import { UserRole } from '../../common/enums/roles.enum';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { School, SchoolDocument, SchoolStatus } from '../../database/schemas/school.schema';
@@ -29,6 +31,44 @@ export class SchoolsService {
     private subscriptionModel: Model<SubscriptionDocument>,
     private tenantDatabaseService: TenantDatabaseService,
   ) {}
+
+  static readonly DEFAULT_CURRENCY = 'INR';
+
+  static normalizeCurrency(code?: string | null): string | undefined {
+    const c = String(code || '').trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(c) ? c : undefined;
+  }
+
+  /**
+   * The currency is the same everywhere in a school (fees, receipts, reports, charts).
+   * Only the platform admin can set it, and only before the school has any fee records,
+   * because old amounts would otherwise be shown in a different currency.
+   */
+  /** True once the school has any fee record; its currency is then fixed. */
+  async hasFees(school: any): Promise<boolean> {
+    if (school?.status !== SchoolStatus.ACTIVE || !school?.code) return false;
+    try {
+      const Fee = await this.tenantDatabaseService.getTenantModel<any>(school.code, 'Fee');
+      return !!(await Fee.exists({}));
+    } catch {
+      return false;
+    }
+  }
+
+  private async guardCurrencyChange(school: any, requested: string | undefined, role?: string): Promise<string | undefined> {
+    if (requested === undefined || requested === null || requested === '') return undefined;
+    const next = SchoolsService.normalizeCurrency(requested);
+    if (!next) throw new BadRequestException('Currency must be a 3-letter code such as INR, USD or SAR');
+    const current = school?.settings?.currency || SchoolsService.DEFAULT_CURRENCY;
+    if (next === current) return next;
+    if (role !== UserRole.PLATFORM_ADMIN) {
+      throw new ForbiddenException('The school currency is set by the platform and cannot be changed by the school');
+    }
+    if (await this.hasFees(school)) {
+      throw new BadRequestException('Currency cannot be changed after fees have been created for this school');
+    }
+    return next;
+  }
 
   async create(createSchoolDto: CreateSchoolDto): Promise<School> {
     // Auto-generate code and slug if not provided
@@ -55,6 +95,11 @@ export class SchoolsService {
 
     // School is created with PENDING_APPROVAL status by default (from schema)
     // Tenant database is NOT created here - it's created on approval
+    // One currency for the whole school, chosen when the school is created.
+    createSchoolDto.settings = {
+      ...(createSchoolDto.settings || {}),
+      currency: SchoolsService.normalizeCurrency(createSchoolDto.settings?.currency) || SchoolsService.DEFAULT_CURRENCY,
+    } as any;
     const school = new this.schoolModel(createSchoolDto);
     const savedSchool = await school.save();
 
@@ -218,7 +263,15 @@ export class SchoolsService {
       .exec();
   }
 
-  async update(id: string, updateSchoolDto: UpdateSchoolDto): Promise<School> {
+  async update(id: string, updateSchoolDto: UpdateSchoolDto, role?: string): Promise<School> {
+    if (updateSchoolDto.settings) {
+      const current: any = await this.schoolModel.findById(id).select('settings status code').lean();
+      if (!current) throw new NotFoundException('School not found');
+      const currency = await this.guardCurrencyChange(current, updateSchoolDto.settings.currency, role);
+      // Merge so a partial settings update never wipes the other settings.
+      updateSchoolDto.settings = { ...(current.settings || {}), ...updateSchoolDto.settings, ...(currency ? { currency } : {}) } as any;
+    }
+
     if (updateSchoolDto.code) {
       const existingCode = await this.schoolModel
         .findOne({ code: updateSchoolDto.code, _id: { $ne: id } })
@@ -272,12 +325,16 @@ export class SchoolsService {
   async updateSettings(
     id: string,
     updateSettingsDto: UpdateSettingsDto,
+    role?: string,
   ): Promise<School> {
     const school = await this.schoolModel.findById(id).exec();
 
     if (!school) {
       throw new NotFoundException('School not found');
     }
+
+    const currency = await this.guardCurrencyChange(school, (updateSettingsDto as any).currency, role);
+    if (currency) (updateSettingsDto as any).currency = currency;
 
     school.settings = {
       ...school.settings,
@@ -395,6 +452,7 @@ export class SchoolsService {
   async approveSchool(
     schoolId: string,
     approvedById: string,
+    currency?: string,
   ): Promise<{ school: School; adminCredentials: { email: string } }> {
     const school = await this.schoolModel.findById(schoolId).exec();
 
@@ -432,6 +490,11 @@ export class SchoolsService {
       
       this.logger.log(`Created admin user ${school.pendingAdmin.email} for school ${school.code}`);
       
+      // Currency is confirmed by the platform admin at approval time.
+      const chosen = SchoolsService.normalizeCurrency(currency);
+      school.settings = { ...((school as any).settings || {}), currency: chosen || (school as any).settings?.currency || SchoolsService.DEFAULT_CURRENCY } as any;
+      school.markModified('settings');
+
       // Update school status
       school.status = SchoolStatus.ACTIVE;
       school.dbName = dbName;

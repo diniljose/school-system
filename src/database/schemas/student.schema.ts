@@ -19,6 +19,15 @@ export class Student {
   lastName: string;
 
   @Prop()
+  guardianName: string;
+
+  @Prop()
+  guardianRelation: string;
+
+  @Prop()
+  guardianPhone: string;
+
+  @Prop()
   middleName: string;
 
   @Prop()
@@ -56,6 +65,12 @@ export class Student {
     email: string;
     phone: string;
     emergencyContact: string;
+  };
+
+  @Prop({ type: Object, default: () => ({ usesTransport: false }) })
+  transportInfo: {
+    usesTransport: boolean;
+    distanceKm?: number;
   };
 
   @Prop({ type: Types.ObjectId, ref: 'AcademicYear' })
@@ -133,3 +148,7 @@ StudentSchema.index({ school: 1, admissionNumber: 1 }, { unique: true });
 StudentSchema.index({ school: 1, currentClass: 1 });
 StudentSchema.index({ school: 1, status: 1 });
 StudentSchema.index({ currentClass: 1, status: 1, currentSection: 1 });
+// Scale indexes: fast name lookups, newest-first listings and guardian search
+StudentSchema.index({ school: 1, lastName: 1, firstName: 1 });
+StudentSchema.index({ school: 1, status: 1, createdAt: -1 });
+StudentSchema.index({ school: 1, guardianPhone: 1 });
