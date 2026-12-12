@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   Injectable,
   NotFoundException,
@@ -5,6 +6,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { UserRole } from '../../common/enums/roles.enum';
 import { InjectModel } from '@nestjs/mongoose';
@@ -30,6 +32,7 @@ export class SchoolsService {
     @InjectModel(Subscription.name)
     private subscriptionModel: Model<SubscriptionDocument>,
     private tenantDatabaseService: TenantDatabaseService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   static readonly DEFAULT_CURRENCY = 'INR';
@@ -504,6 +507,8 @@ export class SchoolsService {
       await school.save();
 
       this.logger.log(`Approved school: ${school.name} (${school.code})`);
+      // start the free trial / billing for this school (handled by the platform module)
+      try { await this.events?.emitAsync('school.approved', { schoolId: String(school._id) }); } catch (e: any) { this.logger.warn(`school.approved handlers: ${e?.message}`); }
 
       return {
         school,

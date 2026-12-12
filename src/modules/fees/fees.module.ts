@@ -7,6 +7,12 @@ import { FeeAnalyticsService } from './fee-analytics.service';
 import { FeeSetupController } from './fee-setup.controller';
 import { FeeSetupService } from './fee-setup.service';
 import { FeeAutoBillingService } from './fee-auto-billing.service';
+import { FeeAdjustmentsService } from './fee-adjustments.service';
+import { FeeAdjustmentsController } from './fee-adjustments.controller';
+import { FeeCollectionService } from './fee-collection.service';
+import { FeeCollectionController } from './fee-collection.controller';
+import { FeeActivityService } from './fee-activity.service';
+import { FeeActivityController } from './fee-activity.controller';
 import { School, SchoolSchema } from '../../database/schemas/school.schema';
 import { Fee, FeeSchema } from '../../database/schemas/fee.schema';
 import { FeeStructure, FeeStructureSchema } from '../../database/schemas/fee-structure.schema';
@@ -30,8 +36,8 @@ import { DatabaseModule } from '../../database/database/database.module';
       { name: School.name, schema: SchoolSchema },
     ]),
   ],
-  controllers: [FeesController, FeeAnalyticsController, FeeSetupController],
-  providers: [FeesService, FeeAnalyticsService, FeeSetupService, FeeAutoBillingService],
+  controllers: [FeesController, FeeAnalyticsController, FeeSetupController, FeeAdjustmentsController, FeeCollectionController, FeeActivityController],
+  providers: [FeesService, FeeAnalyticsService, FeeSetupService, FeeAutoBillingService, FeeAdjustmentsService, FeeCollectionService, FeeActivityService],
   exports: [FeesService, FeeAnalyticsService],
 })
 export class FeesModule {}

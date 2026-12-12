@@ -7,8 +7,9 @@ import {
   IsNumber,
   IsBoolean,
   Min,
+  IsString,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   NotificationType,
   NotificationPriority,
@@ -75,8 +76,14 @@ export class QueryNotificationDto {
   })
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
+  // read the raw query text: implicit conversion would turn "false" into true
+  @Transform(({ obj, key }) => { const v = obj[key]; return v === 'true' || v === true ? true : v === 'false' || v === false ? false : v; })
   isRead?: boolean;
+
+  @ApiPropertyOptional({ description: 'Search title / message' })
+  @IsOptional()
+  @IsString()
+  search?: string;
 
   @ApiPropertyOptional({
     description: 'Page number for pagination',

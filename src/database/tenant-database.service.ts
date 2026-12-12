@@ -20,6 +20,8 @@ import { ExamSchema } from './schemas/exam.schema';
 import { ResultSchema } from './schemas/result.schema';
 import { FeeSchema } from './schemas/fee.schema';
 import { FeeStructureSchema } from './schemas/fee-structure.schema';
+import { FeeAdjustmentSchema } from './schemas/fee-adjustment.schema';
+import { FeeActivitySchema } from './schemas/fee-activity.schema';
 import { TimetableSchema } from './schemas/timetable.schema';
 import { NotificationSchema } from './schemas/notification.schema';
 import { AcademicYearSchema } from './schemas/academic-year.schema';
@@ -46,6 +48,8 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   Result: ResultSchema,
   Fee: FeeSchema,
   FeeStructure: FeeStructureSchema,
+  FeeAdjustment: FeeAdjustmentSchema,
+  FeeActivity: FeeActivitySchema,
   Timetable: TimetableSchema,
   Notification: NotificationSchema,
   AcademicYear: AcademicYearSchema,

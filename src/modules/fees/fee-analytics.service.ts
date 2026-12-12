@@ -250,6 +250,212 @@ export class FeeAnalyticsService {
     };
   }
 
+  /** "YYYY-MM-DD" of a date in the given time zone. */
+  static dayKey(d: Date, tz: string): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  }
+
+  /**
+   * Day book (cash book): every receipt between two days, with totals per day
+   * and per payment method, so the office can tally the cash drawer.
+   */
+  async getDayBook(schoolCode: string, opts: { from?: string; to?: string; tz?: string; classId?: string; method?: string; limit?: number } = {}) {
+    const Fee = await this.tenantDb.getTenantModel<any>(schoolCode, 'Fee');
+    const tz = FeeAnalyticsService.safeTimeZone(opts.tz);
+    const isDay = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const today = FeeAnalyticsService.dayKey(new Date(), tz);
+    let to = isDay(opts.to) ? opts.to! : today;
+    let from = isDay(opts.from) ? opts.from! : to;
+    if (from > to) [from, to] = [to, from];
+    // keep the range sane (max ~1 year)
+    const span = (Date.parse(to) - Date.parse(from)) / MS_DAY;
+    if (span > 370) from = new Date(Date.parse(to) - 370 * MS_DAY).toISOString().slice(0, 10);
+    // pre-filter with a UTC window widened by a day on each side, then exact match in the school's time zone
+    const lo = new Date(Date.parse(from) - MS_DAY);
+    const hi = new Date(Date.parse(to) + 2 * MS_DAY);
+    const match: any = { 'payments.date': { $gte: lo, $lt: hi } };
+    if (opts.classId && Types.ObjectId.isValid(opts.classId)) match.class = new Types.ObjectId(opts.classId);
+    const method = (opts.method || '').toLowerCase();
+    const limit = Math.min(Math.max(Number(opts.limit) || 500, 1), 2000);
+
+    const [res] = await Fee.aggregate([
+      { $match: match },
+      { $unwind: '$payments' },
+      { $addFields: { day: { $dateToString: { format: '%Y-%m-%d', date: '$payments.date', timezone: tz } }, m: { $toLower: { $ifNull: ['$payments.method', 'cash'] } } } },
+      { $match: { day: { $gte: from, $lte: to }, ...(method ? { m: method } : {}) } },
+      {
+        $facet: {
+          days: [
+            { $group: { _id: { day: '$day', m: '$m' }, amount: { $sum: '$payments.amount' }, count: { $sum: 1 } } },
+          ],
+          totals: [{ $group: { _id: null, amount: { $sum: '$payments.amount' }, count: { $sum: 1 }, students: { $addToSet: '$student' } } }],
+          receipts: [
+            { $sort: { 'payments.date': -1 } },
+            { $limit: limit },
+            {
+              $project: {
+                _id: 0, feeId: '$_id', student: 1, class: 1, section: 1, periodLabel: 1, day: 1,
+                date: '$payments.date', amount: '$payments.amount', method: '$m',
+                receiptNumber: '$payments.receiptNumber', transactionId: '$payments.transactionId', receivedBy: '$payments.receivedBy',
+              },
+            },
+          ],
+        },
+      },
+    ]).allowDiskUse(true);
+
+    const dayMap = new Map<string, any>();
+    const methodMap = new Map<string, { method: string; amount: number; count: number }>();
+    for (const r of res?.days || []) {
+      const d = dayMap.get(r._id.day) || { date: r._id.day, amount: 0, count: 0, byMethod: {} as Record<string, number> };
+      d.amount += r.amount; d.count += r.count; d.byMethod[r._id.m] = this.round((d.byMethod[r._id.m] || 0) + r.amount);
+      dayMap.set(r._id.day, d);
+      const m = methodMap.get(r._id.m) || { method: r._id.m, amount: 0, count: 0 };
+      m.amount += r.amount; m.count += r.count; methodMap.set(r._id.m, m);
+    }
+    const days = [...dayMap.values()].map(d => ({ ...d, amount: this.round(d.amount) })).sort((a, b) => b.date.localeCompare(a.date));
+
+    // names for students, classes and the staff who took the money
+    const rows = res?.receipts || [];
+    const ids = (k: string): string[] => [...new Set<string>(rows.map((r: any) => String(r[k] || '')).filter((v: string) => Types.ObjectId.isValid(v)))];
+    const lookup = async (model: string, list: string[], fields: string) => {
+      if (!list.length) return new Map<string, any>();
+      try {
+        const M = await this.tenantDb.getTenantModel<any>(schoolCode, model);
+        const found = await M.find({ _id: { $in: list.map(i => new Types.ObjectId(i)) } }).select(fields).lean();
+        return new Map<string, any>(found.map((x: any) => [String(x._id), x]));
+      } catch { return new Map<string, any>(); }
+    };
+    const [stu, cls, usr] = await Promise.all([
+      lookup('Student', ids('student'), 'firstName lastName admissionNumber'),
+      lookup('Class', ids('class'), 'name'),
+      lookup('User', ids('receivedBy'), 'firstName lastName email'),
+    ]);
+    const receipts = rows.map((r: any) => {
+      const st = stu.get(String(r.student)); const u = usr.get(String(r.receivedBy));
+      return {
+        feeId: String(r.feeId), studentId: r.student ? String(r.student) : null,
+        studentName: st ? `${st.firstName || ''} ${st.lastName || ''}`.trim() : '—',
+        admissionNumber: st?.admissionNumber || '',
+        className: [cls.get(String(r.class))?.name, r.section].filter(Boolean).join(' · '),
+        period: r.periodLabel || '', date: r.date, day: r.day, amount: this.round(r.amount), method: r.method,
+        receiptNumber: r.receiptNumber || '', transactionId: r.transactionId || '',
+        receivedBy: u ? (`${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email) : '',
+      };
+    });
+    const t = res?.totals?.[0] || { amount: 0, count: 0, students: [] };
+    return {
+      from, to, timeZone: tz,
+      total: this.round(t.amount), count: t.count, students: (t.students || []).length,
+      byMethod: [...methodMap.values()].map(m => ({ ...m, amount: this.round(m.amount) })).sort((a, b) => b.amount - a.amount),
+      days, receipts, receiptsTruncated: t.count > receipts.length,
+    };
+  }
+
+  /**
+   * Extra detail for the Insights tab: where concessions go (by reason),
+   * who owes the most, and how many students are fully / partly / not paid.
+   */
+  async getDetails(schoolCode: string, opts: { academicYearId?: string; classId?: string; top?: number } = {}) {
+    const Fee = await this.tenantDb.getTenantModel<any>(schoolCode, 'Fee');
+    const match: any = {};
+    if (opts.classId && Types.ObjectId.isValid(opts.classId)) match.class = new Types.ObjectId(opts.classId);
+    if (opts.academicYearId && Types.ObjectId.isValid(opts.academicYearId)) match.academicYear = new Types.ObjectId(opts.academicYearId);
+    const now = new Date();
+    const BAL = FeeAnalyticsService.BALANCE;
+    const top = Math.min(Math.max(Number(opts.top) || 10, 1), 50);
+
+    const [res] = await Fee.aggregate([
+      { $match: match },
+      {
+        $facet: {
+          standing: [
+            { $unwind: '$adjustments' },
+            { $group: { _id: { kind: '$adjustments.kind', label: '$adjustments.label' }, amount: { $sum: { $abs: { $ifNull: ['$adjustments.amount', 0] } } }, bills: { $sum: 1 }, students: { $addToSet: '$student' } } },
+          ],
+          oneOff: [
+            { $unwind: '$changeLog' },
+            { $group: { _id: { kind: '$changeLog.type', label: { $ifNull: ['$changeLog.reason', ''] } }, amount: { $sum: { $ifNull: ['$changeLog.amount', 0] } }, bills: { $sum: 1 }, students: { $addToSet: '$student' } } },
+          ],
+          topDue: [
+            { $match: { status: { $nin: ['paid', 'waived'] }, dueDate: { $lt: now } } },
+            { $group: { _id: '$student', due: { $sum: BAL }, bills: { $sum: 1 }, oldest: { $min: '$dueDate' }, class: { $first: '$class' }, section: { $first: '$section' } } },
+            { $match: { due: { $gt: 0 } } },
+            { $sort: { due: -1 } },
+            { $limit: top },
+          ],
+          students: [
+            { $group: { _id: '$student', billed: { $sum: FeeAnalyticsService.NET }, paid: { $sum: { $ifNull: ['$paidAmount', 0] } }, owed: { $sum: BAL } } },
+            {
+              $group: {
+                _id: null,
+                fullyPaid: { $sum: { $cond: [{ $lte: ['$owed', 0.004] }, 1, 0] } },
+                partly: { $sum: { $cond: [{ $and: [{ $gt: ['$owed', 0.004] }, { $gt: ['$paid', 0] }] }, 1, 0] } },
+                notPaid: { $sum: { $cond: [{ $and: [{ $gt: ['$owed', 0.004] }, { $lte: ['$paid', 0] }] }, 1, 0] } },
+              },
+            },
+          ],
+        },
+      },
+    ]).allowDiskUse(true);
+
+    const names: Record<string, string> = { discount: 'Discount', waiver: 'Full waiver', extra: 'Extra charge', fine: 'Fine', waive: 'Bill waived' };
+    const rows = [
+      ...(res?.standing || []).map((r: any) => ({ source: 'standing', ...r })),
+      ...(res?.oneOff || []).map((r: any) => ({ source: 'one-off', ...r })),
+    ].map((r: any) => ({
+      kind: r._id.kind || 'discount',
+      kindLabel: names[r._id.kind] || r._id.kind,
+      reason: r._id.label || 'No reason given',
+      source: r.source,
+      amount: this.round(r.amount),
+      bills: r.bills,
+      students: (r.students || []).length,
+    }));
+    // a reason used both as a standing rule and one-off is merged into one line
+    const merged = new Map<string, any>();
+    for (const r of rows) {
+      const k = `${r.kind}|${r.reason.toLowerCase()}`;
+      const cur = merged.get(k);
+      if (cur) { cur.amount = this.round(cur.amount + r.amount); cur.bills += r.bills; cur.students += r.students; cur.source = 'both'; }
+      else merged.set(k, { ...r });
+    }
+    const concessions = [...merged.values()].sort((a, b) => b.amount - a.amount);
+    const given = concessions.filter(c => c.kind !== 'extra' && c.kind !== 'fine').reduce((t, c) => t + c.amount, 0);
+    const added = concessions.filter(c => c.kind === 'extra' || c.kind === 'fine').reduce((t, c) => t + c.amount, 0);
+
+    const due = res?.topDue || [];
+    const stuIds = due.map((d: any) => d._id).filter(Boolean);
+    const clsIds = [...new Set(due.map((d: any) => String(d.class || '')).filter((v: string) => Types.ObjectId.isValid(v)))] as string[];
+    let stu = new Map<string, any>(), cls = new Map<string, any>();
+    try {
+      const [S, C] = await Promise.all([this.tenantDb.getTenantModel<any>(schoolCode, 'Student'), this.tenantDb.getTenantModel<any>(schoolCode, 'Class')]);
+      const [a, b] = await Promise.all([
+        stuIds.length ? S.find({ _id: { $in: stuIds } }).select('firstName lastName admissionNumber').lean() : [],
+        clsIds.length ? C.find({ _id: { $in: clsIds.map(i => new Types.ObjectId(i)) } }).select('name').lean() : [],
+      ]);
+      stu = new Map((a as any[]).map(x => [String(x._id), x])); cls = new Map((b as any[]).map(x => [String(x._id), x]));
+    } catch (e: any) { this.logger.warn(`Name lookup failed: ${e?.message}`); }
+    const st = res?.students?.[0] || { fullyPaid: 0, partly: 0, notPaid: 0 };
+
+    return {
+      concessions,
+      concessionTotals: { given: this.round(given), added: this.round(added) },
+      topDue: due.map((d: any) => {
+        const s = stu.get(String(d._id));
+        return {
+          studentId: String(d._id),
+          name: s ? `${s.firstName || ''} ${s.lastName || ''}`.trim() : '—',
+          admissionNumber: s?.admissionNumber || '',
+          className: [cls.get(String(d.class))?.name, d.section].filter(Boolean).join(' · '),
+          due: this.round(d.due), bills: d.bills,
+          daysLate: Math.max(0, Math.floor((now.getTime() - new Date(d.oldest).getTime()) / MS_DAY)),
+        };
+      }),
+      studentsByState: { fullyPaid: st.fullyPaid, partly: st.partly, notPaid: st.notPaid },
+    };
+  }
+
   /** The last `n` calendar months (oldest first) in the given time zone. */
   monthWindow(now: Date, n: number, tz: string): { key: string; y: number; m: number }[] {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).formatToParts(now);

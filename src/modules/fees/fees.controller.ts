@@ -1,3 +1,6 @@
+import { NotFoundException } from '@nestjs/common';
+import { BillChangeDto } from './dto/fee-adjustment.dto';
+import { FeeActivityService } from './fee-activity.service';
 import {
   Controller,
   Get,
@@ -39,7 +42,26 @@ import { UserRole } from '../../common/enums/roles.enum';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('fees')
 export class FeesController {
-  constructor(private readonly feesService: FeesService) {}
+  constructor(private readonly feesService: FeesService, private readonly activity: FeeActivityService) {}
+
+  private static sid(fee: any) { return fee?.student?._id || fee?.student; }
+  private async logChange(user: any, fee: any, type: string, title: string) {
+    const c = (fee?.changeLog || [])[fee?.changeLog?.length - 1];
+    return this.activity.record(user?.schoolCode, user, {
+      type, title, detail: `${fee?.periodLabel || ''}${c?.reason ? ' · ' + c.reason : ''}`,
+      studentId: FeesController.sid(fee), feeIds: [fee?._id], amount: c?.amount,
+      undo: c?.id ? { kind: 'bill_change', feeId: String(fee._id), changeId: c.id } : null,
+    });
+  }
+  private async logPaid(user: any, fee: any, title = 'Payment received') {
+    const p = (fee?.payments || [])[fee?.payments?.length - 1];
+    return this.activity.record(user?.schoolCode, user, {
+      type: 'payment', title, detail: `${p?.method || ''} · Receipt ${p?.receiptNumber || ''} · ${fee?.periodLabel || ''}`,
+      studentId: FeesController.sid(fee), feeIds: [fee?._id], amount: p?.amount,
+      undo: p?.receiptNumber ? { kind: 'payment', receipts: [{ feeId: String(fee._id), receiptNumber: p.receiptNumber }] } : null,
+    });
+  }
+
 
   @Post()
   @RequirePermissions('fee:create')
@@ -312,9 +334,28 @@ export class FeesController {
   async updateFeeStructure(
     @Param('id') id: string,
     @Body() dto: UpdateFeeStructureDto,
-    @CurrentUser('schoolCode') schoolCode: string,
+    @CurrentUser() user: any,
   ) {
-    return this.feesService.updateFeeStructure(id, dto, schoolCode);
+    const schoolCode = user?.schoolCode;
+    const before: any = await this.feesService.getFeeStructureById(id, schoolCode);
+    const r: any = await this.feesService.updateFeeStructure(id, dto, schoolCode);
+    const onlyActive = Object.keys(dto || {}).every(k => k === 'isActive');
+    const keep = ['name', 'billingCycle', 'splitOption', 'dueDays', 'lateFeePenalty', 'components', 'description', 'isActive'];
+    const snap: any = {};
+    for (const k of (onlyActive ? ['isActive'] : keep)) {
+      const v = before?.[k];
+      if (v !== undefined) snap[k] = k === 'components' ? JSON.parse(JSON.stringify(v)).map(({ _id, ...c }: any) => c) : v;
+    }
+    const cls = before?.class?.name || '';
+    const changed = (r.billsUpdated || 0) + (r.billsRemoved || 0);
+    const act = await this.activity.record(schoolCode, user, {
+      type: onlyActive ? 'plan_active' : 'plan_update',
+      title: onlyActive ? `${dto.isActive ? 'Resumed' : 'Paused'} fee plan: ${r.name}` : `Changed fee plan: ${r.name}`,
+      detail: changed ? `${changed} unpaid bill(s) updated` : undefined,
+      studentLabel: cls || 'Fee plan',
+      undo: { kind: 'plan_update', id, before: snap },
+    });
+    return { ...r, activityId: act?._id };
   }
 
   @Delete('structures/:id')
@@ -352,12 +393,21 @@ export class FeesController {
   @Post('bulk-mark-paid')
   @RequirePermissions('fee:update')
   @ApiOperation({ summary: 'Bulk mark multiple fees as paid' })
-  async bulkMarkPaid(
-    @Body() dto: BulkMarkPaidDto,
-    @CurrentUser('schoolCode') schoolCode: string,
-    @CurrentUser('sub') userId: string,
-  ) {
-    return this.feesService.bulkMarkPaid(dto, schoolCode, userId);
+  async bulkMarkPaid(@Body() dto: BulkMarkPaidDto, @CurrentUser() user: any) {
+    const r: any = await this.feesService.bulkMarkPaid(dto, user?.schoolCode, user?.sub);
+    if (r.receipts?.length) {
+      const one = r.receipts.length === 1;
+      let studentId: any;
+      if (one) { try { studentId = FeesController.sid(await this.feesService.findById(r.receipts[0].feeId, user?.school, user?.schoolCode)); } catch { /* label only */ } }
+      const act = await this.activity.record(user?.schoolCode, user, {
+        type: 'payment', title: one ? 'Marked as paid' : `Marked ${r.receipts.length} bills as paid`,
+        detail: `${dto.paymentMethod || 'cash'}`, studentId, studentLabel: one ? undefined : `${r.receipts.length} bills`,
+        feeIds: r.receipts.map((x: any) => x.feeId), amount: r.receipts.reduce((t: number, x: any) => t + (x.amount || 0), 0),
+        undo: { kind: 'payment', receipts: r.receipts.map((x: any) => ({ feeId: x.feeId, receiptNumber: x.receiptNumber })) },
+      });
+      return { ...r, activityId: act?._id };
+    }
+    return r;
   }
 
   @Get('class-fees')
@@ -389,9 +439,9 @@ export class FeesController {
   @ApiResponse({ status: 404, description: 'Fee not found' })
   async findOne(
     @Param('id') id: string,
-    @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.feesService.findById(id, schoolId);
+    return this.feesService.findById(id, user?.school, user?.schoolCode);
   }
 
   @Get(':id/receipt')
@@ -404,13 +454,13 @@ export class FeesController {
   async generateReceipt(
     @Param('id') id: string,
     @Query('receiptNumber') receiptNumber: string,
-    @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
   ) {
-    const fee = await this.feesService.findById(id, schoolId);
-    const payment = fee.payments.find((p) => p.receiptNumber === receiptNumber);
+    const fee: any = await this.feesService.findById(id, user?.school, user?.schoolCode);
+    const payment = fee.payments.find((p: any) => p.receiptNumber === receiptNumber);
 
     if (!payment) {
-      throw new Error('Payment not found');
+      throw new NotFoundException('Payment not found');
     }
 
     return {
@@ -451,10 +501,11 @@ export class FeesController {
   async recordPayment(
     @Param('id') id: string,
     @Body() paymentDto: RecordPaymentDto,
-    @CurrentUser('userId') userId: string,
-    @CurrentUser('schoolCode') schoolCode: string,
+    @CurrentUser() user: any,
   ) {
-    return this.feesService.recordPayment(id, paymentDto, userId, schoolCode);
+    const r: any = await this.feesService.recordPayment(id, paymentDto, user?.sub, user?.schoolCode);
+    const act = await this.logPaid(user, r.fee);
+    return { ...r, activityId: act?._id };
   }
 
   @Post(':id/discount')
@@ -469,9 +520,12 @@ export class FeesController {
   })
   async applyDiscount(
     @Param('id') id: string,
-    @Body() discountDto: ApplyDiscountDto,
+    @Body() discountDto: BillChangeDto,
+    @CurrentUser() user: any,
   ) {
-    return this.feesService.applyDiscount(id, discountDto);
+    const fee: any = await this.feesService.applyDiscount(id, discountDto, user?.schoolCode, user?.sub);
+    const act = await this.logChange(user, fee, 'discount', 'Discount on bill');
+    return { ...(fee?.toObject ? fee.toObject() : fee), activityId: act?._id };
   }
 
   @Post(':id/fine')
@@ -484,8 +538,14 @@ export class FeesController {
     status: 400,
     description: 'Cannot apply fine to fully paid fee',
   })
-  async applyFine(@Param('id') id: string, @Body() fineDto: ApplyFineDto) {
-    return this.feesService.applyFine(id, fineDto);
+  async applyFine(
+    @Param('id') id: string,
+    @Body() fineDto: BillChangeDto,
+    @CurrentUser() user: any,
+  ) {
+    const fee: any = await this.feesService.applyFine(id, fineDto, user?.schoolCode, user?.sub);
+    const act = await this.logChange(user, fee, 'fine', 'Fine added');
+    return { ...(fee?.toObject ? fee.toObject() : fee), activityId: act?._id };
   }
 
   @Post(':id/waive')
@@ -495,8 +555,14 @@ export class FeesController {
   @ApiResponse({ status: 200, description: 'Fee waived successfully' })
   @ApiResponse({ status: 404, description: 'Fee not found' })
   @ApiResponse({ status: 400, description: 'Cannot waive fully paid fee' })
-  async waiveFee(@Param('id') id: string, @Body('reason') reason: string) {
-    return this.feesService.waiveFee(id, reason);
+  async waiveFee(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @CurrentUser() user: any,
+  ) {
+    const fee: any = await this.feesService.waiveFee(id, reason, user?.schoolCode, user?.sub);
+    const act = await this.logChange(user, fee, 'waive', 'Bill waived');
+    return { ...(fee?.toObject ? fee.toObject() : fee), activityId: act?._id };
   }
 
   @Post(':id/mark-paid')
@@ -505,10 +571,11 @@ export class FeesController {
   async markFeeAsPaid(
     @Param('id') id: string,
     @Body() dto: MarkFeeAsPaidDto,
-    @CurrentUser('schoolCode') schoolCode: string,
-    @CurrentUser('sub') userId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.feesService.markFeeAsPaid(id, dto, schoolCode, userId);
+    const fee: any = await this.feesService.markFeeAsPaid(id, dto, user?.schoolCode, user?.sub);
+    const act = await this.logPaid(user, fee, 'Marked as paid');
+    return { ...(fee?.toObject ? fee.toObject() : fee), activityId: act?._id };
   }
 }
 

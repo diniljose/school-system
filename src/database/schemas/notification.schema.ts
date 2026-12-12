@@ -42,6 +42,8 @@ export enum RecipientType {
   CLASS = 'class',
   SECTION = 'section',
   INDIVIDUAL = 'individual',
+  /** Any mix of groups, classes and hand-picked people (see `audience`). */
+  CUSTOM = 'custom',
 }
 
 @Schema({ timestamps: true })
@@ -164,6 +166,24 @@ export class Notification {
 
   @Prop({ type: Object })
   metadata: Record<string, any>;
+
+  /** Who it is for, as chosen on screen (groups, classes, people, smart lists). */
+  @Prop({ type: Object })
+  audience: Record<string, any>;
+
+  /** Plain words for the audience, e.g. "Parents of Class 5 · A". */
+  @Prop()
+  audienceLabel: string;
+
+  /** How many people it reached, by group, and how many have no app login. */
+  @Prop({ type: Object })
+  reach: Record<string, any>;
+
+  @Prop({ type: [Object], default: [] })
+  readBy: { user: Types.ObjectId; at: Date }[];
+
+  @Prop()
+  senderName: string;
 }
 
 export const NotificationSchema = SchemaFactory.createForClass(Notification);
@@ -172,7 +192,8 @@ NotificationSchema.index({ school: 1, status: 1 });
 NotificationSchema.index({ school: 1, type: 1 });
 NotificationSchema.index({ school: 1, recipientType: 1 });
 NotificationSchema.index({ school: 1, sender: 1 });
-NotificationSchema.index({ recipients: 1 });
+NotificationSchema.index({ recipients: 1, status: 1, sentAt: -1 });
+NotificationSchema.index({ status: 1, scheduledFor: 1 });
 NotificationSchema.index({ scheduledFor: 1 });
 NotificationSchema.index({ expiresAt: 1 });
 NotificationSchema.index({ 'delivery.recipient': 1, 'delivery.readAt': 1 });

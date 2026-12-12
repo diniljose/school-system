@@ -1,4 +1,5 @@
-import { IsMongoId, IsEnum, IsNumber, IsArray, IsBoolean, IsOptional, IsString, Min, Max } from 'class-validator';
+import { IsMongoId, IsEnum, IsIn, IsNumber, IsArray, IsBoolean, IsOptional, IsString, Min, Max } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { FeePeriodType } from '../../../database/schemas/fee.schema';
 
 /**
@@ -41,8 +42,10 @@ export class BulkMarkPaidDto {
   @IsMongoId({ each: true })
   feeIds: string[];
 
-  @IsString()
-  paymentMethod: string;
+  /** cash (default), card, online, cheque, upi */
+  @IsIn(['cash', 'card', 'online', 'cheque', 'upi'])
+  @IsOptional()
+  paymentMethod?: string = 'cash';
 
   @IsString()
   @IsOptional()
@@ -57,12 +60,17 @@ export class BulkMarkPaidDto {
  * DTO for marking individual fee as paid (partial or full)
  */
 export class MarkFeeAsPaidDto {
+  /** Leave out to mark the whole remaining balance as paid */
+  @Type(() => Number)
   @IsNumber()
-  @Min(0)
-  amount: number;
+  @Min(0.01)
+  @IsOptional()
+  amount?: number;
 
-  @IsString()
-  paymentMethod: string;
+  /** cash (default), card, online, cheque, upi */
+  @IsIn(['cash', 'card', 'online', 'cheque', 'upi'])
+  @IsOptional()
+  paymentMethod?: string = 'cash';
 
   @IsString()
   @IsOptional()
@@ -137,7 +145,17 @@ export class QueryFeeStructureDto {
   @IsOptional()
   section?: string;
 
+  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  /** Accepted for list screens; plans are one per class, so all are returned */
+  @Type(() => Number)
+  @IsOptional()
+  page?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  limit?: number;
 }

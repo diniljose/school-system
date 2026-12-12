@@ -159,7 +159,7 @@ export class FeeSetupService {
           periodNumber,
           year: calYear,
           generateAllPeriods: false,
-          dueDate: new Date(point.getFullYear(), point.getMonth(), dueDay),
+          dueDate: new Date(Date.UTC(point.getFullYear(), point.getMonth(), dueDay, 12)),
         } as any, schoolCode, userId);
         out.periods++;
         out.created += Number(res?.totalSuccess ?? 0) || 0;
@@ -188,6 +188,7 @@ export class FeeSetupService {
 
   /** Hourly job: bill every active plan of the running academic year(s) of one school. */
   async autoBillSchool(schoolCode: string, now = new Date()) {
+    try { await this.fees.markOverdue?.(schoolCode, true); } catch { /* not critical */ }
     const { Structure, Year } = await this.models(schoolCode);
     const years = await Year.find({
       $or: [

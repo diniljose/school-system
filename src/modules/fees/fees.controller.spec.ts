@@ -6,7 +6,7 @@ import { QueryFeeDto } from './dto/query-fee.dto';
 
 describe('FeesController.findAll', () => {
   const findAll = jest.fn();
-  const controller = new FeesController({ findAll } as unknown as FeesService);
+  const controller = new FeesController({ findAll } as unknown as FeesService, { record: jest.fn() } as any);
 
   beforeEach(() => {
     findAll.mockClear();

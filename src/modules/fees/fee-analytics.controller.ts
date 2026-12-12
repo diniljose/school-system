@@ -37,4 +37,41 @@ export class FeeAnalyticsController {
     if (!code) throw new BadRequestException('A school context is required for fee analytics.');
     return this.analytics.getAnalytics(code, { classId, academicYearId, months: Number(months) || 12, tz });
   }
+
+  private code(user: any, schoolCode?: string) {
+    const code = user?.role === 'platform_admin' ? schoolCode : user?.schoolCode;
+    if (!code) throw new BadRequestException('A school context is required for fee analytics.');
+    return code;
+  }
+
+  @Get('daybook')
+  @RequirePermissions('fee:view')
+  @ApiOperation({ summary: 'Day book: receipts between two days with totals per day and payment method' })
+  @ApiQuery({ name: 'from', required: false, description: 'YYYY-MM-DD (default: today)' })
+  @ApiQuery({ name: 'to', required: false, description: 'YYYY-MM-DD (default: today)' })
+  daybook(
+    @CurrentUser() user: any,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('tz') tz?: string,
+    @Query('classId') classId?: string,
+    @Query('method') method?: string,
+    @Query('limit') limit?: string,
+    @Query('schoolCode') schoolCode?: string,
+  ) {
+    return this.analytics.getDayBook(this.code(user, schoolCode), { from, to, tz, classId, method, limit: Number(limit) || undefined });
+  }
+
+  @Get('details')
+  @RequirePermissions('fee:view')
+  @ApiOperation({ summary: 'Discounts/extras by reason, students who owe the most, paid/partly/not-paid counts' })
+  details(
+    @CurrentUser() user: any,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('classId') classId?: string,
+    @Query('top') top?: string,
+    @Query('schoolCode') schoolCode?: string,
+  ) {
+    return this.analytics.getDetails(this.code(user, schoolCode), { academicYearId, classId, top: Number(top) || undefined });
+  }
 }

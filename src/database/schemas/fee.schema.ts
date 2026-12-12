@@ -104,6 +104,18 @@ export class Fee {
   @Prop()
   remarks: string;
 
+  /** Effects of the student's standing discounts / waivers / extra charges on this bill */
+  @Prop({ type: [Object], default: [] })
+  adjustments: { adjustmentId: Types.ObjectId; kind: string; label: string; amount: number }[];
+
+  /** Part of `discount` that comes from standing adjustments (the rest is one-off) */
+  @Prop({ default: 0 })
+  adjustmentDiscount: number;
+
+  /** One-off changes made on this bill: discount, fine, waive */
+  @Prop({ type: [Object], default: [] })
+  changeLog: { id?: string; type: string; amount: number; reason: string; by?: Types.ObjectId; at: Date }[];
+
   @Prop({ default: false })
   isCustom: boolean;  // True if this is a custom fee for individual student (not from template)
 

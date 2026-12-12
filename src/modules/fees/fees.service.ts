@@ -1,4 +1,5 @@
 import { StudentStatus } from '../../common/enums/student-status.enum';
+import { applyRulesToFee, rulesForBill, statusFor, AdjustmentRule } from './fee-adjustments.util';
 import {
   Injectable,
   NotFoundException,
@@ -301,7 +302,23 @@ export class FeesService {
     }
   }
 
+  private overdueCheckedAt = new Map<string, number>();
+
+  /** Mark unpaid bills whose due date has passed as overdue (at most every 10 minutes per school unless forced). */
+  async markOverdue(schoolCode: string, force = false): Promise<number> {
+    const last = this.overdueCheckedAt.get(schoolCode) || 0;
+    if (!force && Date.now() - last < 10 * 60 * 1000) return 0;
+    this.overdueCheckedAt.set(schoolCode, Date.now());
+    const FeeModel = await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'Fee');
+    const res: any = await FeeModel.updateMany(
+      { status: FeeStatus.PENDING, dueDate: { $lt: new Date() }, balanceAmount: { $gt: 0 } },
+      { $set: { status: FeeStatus.OVERDUE } },
+    );
+    return res?.modifiedCount || 0;
+  }
+
   async findAll(schoolCode: string, query: QueryFeeDto) {
+    await this.markOverdue(schoolCode).catch(() => 0);
     const {
       studentId,
       academicYearId,
@@ -382,12 +399,28 @@ export class FeesService {
       FeeModel.countDocuments(filter),
     ]);
 
+    // Totals for everything that matches the filter (not just this page)
+    const now = new Date();
+    const open = { $in: ['$status', [FeeStatus.PENDING, FeeStatus.PARTIAL, FeeStatus.OVERDUE]] };
+    const [agg] = await FeeModel.aggregate([
+      { $match: filter },
+      { $group: {
+        _id: null,
+        total: { $sum: { $ifNull: ['$netAmount', '$totalAmount'] } },
+        collected: { $sum: { $ifNull: ['$paidAmount', 0] } },
+        pending: { $sum: { $cond: [{ $and: [open, { $gte: ['$dueDate', now] }] }, '$balanceAmount', 0] } },
+        overdue: { $sum: { $cond: [{ $and: [open, { $lt: ['$dueDate', now] }] }, '$balanceAmount', 0] } },
+      } },
+    ]);
+    const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
     return {
       data: fees,
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      summary: { total: r2(agg?.total), collected: r2(agg?.collected), pending: r2(agg?.pending), overdue: r2(agg?.overdue) },
     };
   }
 
@@ -473,13 +506,17 @@ export class FeesService {
     };
   }
 
-  async findById(id: string, schoolId: string) {
+  async findById(id: string, schoolId: string, schoolCode?: string) {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('Invalid fee ID');
     }
 
-    const fee = await this.feeModel
-      .findOne({
+    // Each school's bills live in that school's own database
+    const Model: any = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
+      : this.feeModel;
+    const fee = await Model
+      .findOne(schoolCode ? { _id: new Types.ObjectId(id) } : {
         _id: new Types.ObjectId(id),
         school: new Types.ObjectId(schoolId),
       })
@@ -601,6 +638,12 @@ export class FeesService {
     if (fee.status === FeeStatus.PAID) {
       throw new BadRequestException('Fee is already fully paid');
     }
+    if (fee.status === FeeStatus.WAIVED) {
+      throw new BadRequestException('This bill was waived; nothing to pay');
+    }
+    if (!(paymentDto.amount > 0)) {
+      throw new BadRequestException('Enter an amount greater than 0');
+    }
 
     if (paymentDto.amount > fee.balanceAmount) {
       throw new BadRequestException(
@@ -608,7 +651,7 @@ export class FeesService {
       );
     }
 
-    const receiptNumber = await this.generateReceiptNumber();
+    const receiptNumber = await this.generateReceiptNumber(schoolCode);
 
     const payment = {
       amount: paymentDto.amount,
@@ -621,8 +664,8 @@ export class FeesService {
     };
 
     fee.payments.push(payment);
-    fee.paidAmount += paymentDto.amount;
-    fee.balanceAmount = fee.netAmount - fee.paidAmount;
+    fee.paidAmount = Math.round((fee.paidAmount + paymentDto.amount) * 100) / 100;
+    fee.balanceAmount = Math.max(0, Math.round((fee.netAmount - fee.paidAmount) * 100) / 100);
 
     if (fee.balanceAmount === 0) {
       fee.status = FeeStatus.PAID;
@@ -639,90 +682,77 @@ export class FeesService {
     };
   }
 
-  async applyDiscount(feeId: string, discountDto: ApplyDiscountDto) {
-    if (!Types.ObjectId.isValid(feeId)) {
-      throw new BadRequestException('Invalid fee ID');
-    }
-
-    const fee = await this.feeModel.findById(feeId).exec();
-
-    if (!fee) {
-      throw new NotFoundException('Fee not found');
-    }
-
-    if (fee.status === FeeStatus.PAID) {
-      throw new BadRequestException('Cannot apply discount to fully paid fee');
-    }
-
-    fee.discount += discountDto.amount;
-    fee.netAmount = fee.totalAmount - fee.discount + fee.fine;
-    fee.balanceAmount = fee.netAmount - fee.paidAmount;
-
-    if (fee.balanceAmount < 0) {
-      fee.balanceAmount = 0;
-    }
-
-    if (fee.balanceAmount === 0 && fee.paidAmount > 0) {
-      fee.status = FeeStatus.PAID;
-    }
-
-    await fee.save();
-
+  private async tenantFee(feeId: string, schoolCode: string) {
+    if (!Types.ObjectId.isValid(feeId)) throw new BadRequestException('Invalid fee ID');
+    const FeeModel = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
+      : this.feeModel;
+    const fee: any = await FeeModel.findById(feeId).exec();
+    if (!fee) throw new NotFoundException('Fee not found');
     return fee;
   }
 
-  async applyFine(feeId: string, fineDto: ApplyFineDto) {
-    if (!Types.ObjectId.isValid(feeId)) {
-      throw new BadRequestException('Invalid fee ID');
+  private static round2(n: number) { return Math.round((Number(n) || 0) * 100) / 100; }
+
+  private static recalc(fee: any) {
+    fee.netAmount = FeesService.round2(Math.max(0, (Number(fee.totalAmount) || 0) - (Number(fee.discount) || 0) + (Number(fee.fine) || 0)));
+    fee.balanceAmount = FeesService.round2(Math.max(0, fee.netAmount - (Number(fee.paidAmount) || 0)));
+    fee.status = statusFor(fee);
+  }
+
+  private static logChange(fee: any, type: string, amount: number, reason: string, userId?: string) {
+    fee.changeLog = [...(fee.changeLog || []), {
+      id: new Types.ObjectId().toHexString(), type, amount, reason: reason || '', at: new Date(),
+      ...(userId && Types.ObjectId.isValid(userId) ? { by: new Types.ObjectId(userId) } : {}),
+    }];
+    fee.markModified?.('changeLog');
+  }
+
+  /** One-off discount on one bill (amount, or % of the bill before discounts). */
+  async applyDiscount(feeId: string, discountDto: ApplyDiscountDto & { valueType?: string }, schoolCode?: string, userId?: string) {
+    const fee = await this.tenantFee(feeId, schoolCode);
+    if (fee.status === FeeStatus.PAID || fee.status === FeeStatus.WAIVED) {
+      throw new BadRequestException('This bill is already settled');
     }
-
-    const fee = await this.feeModel.findById(feeId).exec();
-
-    if (!fee) {
-      throw new NotFoundException('Fee not found');
-    }
-
-    if (fee.status === FeeStatus.PAID) {
-      throw new BadRequestException('Cannot apply fine to fully paid fee');
-    }
-
-    fee.fine += fineDto.amount;
-    fee.netAmount = fee.totalAmount - fee.discount + fee.fine;
-    fee.balanceAmount = fee.netAmount - fee.paidAmount;
-
-    if (fee.status === FeeStatus.PENDING && fee.balanceAmount > 0) {
-      const today = new Date();
-      if (fee.dueDate < today) {
-        fee.status = FeeStatus.OVERDUE;
-      }
-    }
-
+    const raw = discountDto.valueType === 'percent'
+      ? (Number(fee.totalAmount) || 0) * Math.min(100, Number(discountDto.amount) || 0) / 100
+      : Number(discountDto.amount) || 0;
+    const room = Math.max(0, (Number(fee.netAmount) || 0) - (Number(fee.paidAmount) || 0));
+    const amount = FeesService.round2(Math.min(raw, room));
+    if (amount <= 0) throw new BadRequestException('Nothing left to discount on this bill');
+    fee.discount = FeesService.round2((Number(fee.discount) || 0) + amount);
+    FeesService.recalc(fee);
+    FeesService.logChange(fee, 'discount', amount, discountDto.reason, userId);
     await fee.save();
-
     return fee;
   }
 
-  async waiveFee(feeId: string, reason: string) {
-    if (!Types.ObjectId.isValid(feeId)) {
-      throw new BadRequestException('Invalid fee ID');
+  /** One-off fine / extra charge on one bill. */
+  async applyFine(feeId: string, fineDto: ApplyFineDto, schoolCode?: string, userId?: string) {
+    const fee = await this.tenantFee(feeId, schoolCode);
+    if (fee.status === FeeStatus.WAIVED) throw new BadRequestException('This bill was waived');
+    const amount = FeesService.round2(Number(fineDto.amount) || 0);
+    if (amount <= 0) throw new BadRequestException('Enter an amount greater than 0');
+    fee.fine = FeesService.round2((Number(fee.fine) || 0) + amount);
+    FeesService.recalc(fee);
+    FeesService.logChange(fee, 'fine', amount, fineDto.reason, userId);
+    await fee.save();
+    return fee;
+  }
+
+  /** Waive what is still unpaid on one bill. */
+  async waiveFee(feeId: string, reason: string, schoolCode?: string, userId?: string) {
+    const fee = await this.tenantFee(feeId, schoolCode);
+    if (fee.status === FeeStatus.PAID || fee.status === FeeStatus.WAIVED) {
+      throw new BadRequestException('This bill is already settled');
     }
-
-    const fee = await this.feeModel.findById(feeId).exec();
-
-    if (!fee) {
-      throw new NotFoundException('Fee not found');
-    }
-
-    if (fee.status === FeeStatus.PAID) {
-      throw new BadRequestException('Cannot waive fully paid fee');
-    }
-
+    const amount = FeesService.round2(Math.max(0, (Number(fee.netAmount) || 0) - (Number(fee.paidAmount) || 0)));
+    fee.discount = FeesService.round2((Number(fee.discount) || 0) + amount);
+    FeesService.recalc(fee);
     fee.status = FeeStatus.WAIVED;
-    fee.balanceAmount = 0;
-    fee.remarks = reason;
-
+    fee.remarks = reason || fee.remarks;
+    FeesService.logChange(fee, 'waive', amount, reason, userId);
     await fee.save();
-
     return fee;
   }
 
@@ -1031,11 +1061,19 @@ export class FeesService {
     };
   }
 
-  private async generateReceiptNumber(): Promise<string> {
+  /** Next receipt number for a school: FEE-YYYYMMDD-0001 (counted in that school's own database). */
+  async nextReceiptNumber(schoolCode?: string): Promise<string> {
+    return this.generateReceiptNumber(schoolCode);
+  }
+
+  private async generateReceiptNumber(schoolCode?: string): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().split('T')[0].replace(/-/g, '');
+    const Model: any = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
+      : this.feeModel;
 
-    const lastReceipt = await this.feeModel
+    const lastReceipt = await Model
       .findOne({
         'payments.receiptNumber': { $regex: `^FEE-${dateStr}` },
       })
@@ -1234,7 +1272,85 @@ export class FeesService {
       throw new NotFoundException('Fee structure not found');
     }
 
-    return structure;
+    // Unpaid bills follow the plan (new prices, new due day, or new billing cycle).
+    const sync = await this.syncUnpaidBills(structure, schoolCode);
+    const out: any = typeof (structure as any).toObject === 'function' ? (structure as any).toObject() : structure;
+    return { ...out, billsUpdated: sync.updated, billsRemoved: sync.removed };
+  }
+
+  /**
+   * Bring a plan's unsettled bills in line with the plan after it was edited or replaced.
+   *  - same billing cycle: fee heads/prices and due day are recalculated per student
+   *    (bus distance, the student's discounts / waivers / extras, and one-off discounts
+   *    and fines that staff added by hand are all kept)
+   *  - billing cycle changed: untouched bills of the old cycle are removed so the student
+   *    is not charged twice (the new cycle is billed right after)
+   * Bills with any payment are never removed, and paid / waived bills are never touched.
+   */
+  async syncUnpaidBills(structure: any, schoolCode: string): Promise<{ updated: number; removed: number }> {
+    const FeeModel = await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'Fee');
+    const bills = await FeeModel.find({
+      feeStructure: structure._id,
+      status: { $in: [FeeStatus.PENDING, FeeStatus.OVERDUE, FeeStatus.PARTIAL] },
+    });
+    if (!bills.length) return { updated: 0, removed: 0 };
+
+    const [StudentModel, AdjModel] = await Promise.all([
+      this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'Student'),
+      this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'FeeAdjustment'),
+    ]);
+    const studentIds = [...new Set(bills.map((b: any) => String(b.student)))].map(id => new Types.ObjectId(id));
+    const students = await StudentModel.find({ _id: { $in: studentIds } }).select('transportInfo').lean();
+    const transportOf = new Map(students.map((st: any) => [String(st._id), st.transportInfo]));
+    const rules = await AdjModel.find({ student: { $in: studentIds }, academicYear: structure.academicYear?._id || structure.academicYear }).lean();
+    const rulesOf = new Map<string, any[]>();
+    for (const r of rules as any[]) {
+      const k = String(r.student);
+      if (!rulesOf.has(k)) rulesOf.set(k, []);
+      rulesOf.get(k)!.push(r);
+    }
+    const dueDay = Math.min(28, Math.max(1, Number(structure.dueDays?.[0]) || 10));
+    const round = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
+    let updated = 0, removed = 0;
+    for (const bill of bills as any[]) {
+      if (bill.periodType !== structure.billingCycle) {
+        const touched = (Number(bill.paidAmount) || 0) > 0 || (bill.changeLog || []).length > 0;
+        if (!touched) { await bill.deleteOne(); removed++; }
+        continue;
+      }
+      const before = JSON.stringify([bill.totalAmount, bill.netAmount, bill.balanceAmount, bill.dueDate, bill.adjustments]);
+      const transport = transportOf.get(String(bill.student));
+      const base: any[] = [];
+      for (const component of structure.components || []) {
+        const pricing = resolveFeeComponentPricing(component, transport);
+        if (pricing.status === 'excluded') continue;
+        if (pricing.status === 'missing_distance') {
+          const old = (bill.feeComponents || []).find((c: any) => !c.adjustmentId && c.name === component.name);
+          if (old) base.push(old);
+          continue;
+        }
+        base.push({
+          name: component.name, amount: pricing.amount, dueDate: bill.dueDate,
+          discount: 0, discountReason: '', fine: 0, fineReason: '',
+          ...(pricing.distanceKm !== undefined ? { calculationDetails: { pricingType: FeeComponentPricingType.DISTANCE_TIERED, distanceKm: pricing.distanceKm, distanceBand: pricing.distanceBand } } : {}),
+        });
+      }
+      const due = new Date(bill.dueDate);
+      bill.dueDate = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), dueDay, 12));
+      bill.feeComponents = [...base, ...(bill.feeComponents || []).filter((c: any) => c.adjustmentId)];
+      // only rules already on this bill or regular ones; unused "next bill only" rules stay for the next new bill
+      const studentRules = (rulesOf.get(String(bill.student)) || []).filter((r: any) => r.repeat !== 'once' || String(r.usedOnFee) === String(bill._id));
+      applyRulesToFee(bill, rulesForBill(studentRules, bill));
+      bill.netAmount = round(bill.netAmount);
+      if (JSON.stringify([bill.totalAmount, bill.netAmount, bill.balanceAmount, bill.dueDate, bill.adjustments]) !== before) {
+        bill.markModified('feeComponents');
+        await bill.save();
+        updated++;
+      }
+    }
+    if (updated || removed) this.logger.log(`Plan "${structure.name}": ${updated} unpaid bill(s) updated, ${removed} removed`);
+    return { updated, removed };
   }
 
   /**
@@ -1300,6 +1416,24 @@ export class FeesService {
     // Get students in this class/section
     const studentFilter: any = FeesService.billableStudentFilter(structure.class, structure.section);
     const students = await StudentModel.find(studentFilter).exec();
+
+    // Each student's standing discounts / waivers / extra charges for this year
+    const rulesByStudent = new Map<string, AdjustmentRule[]>();
+    try {
+      const AdjModel = await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'FeeAdjustment');
+      const rules = await AdjModel.find({
+        student: { $in: students.map(st => st._id) },
+        academicYear: structure.academicYear,
+        isActive: true,
+      }).lean();
+      for (const r of rules as any[]) {
+        const k = String(r.student);
+        if (!rulesByStudent.has(k)) rulesByStudent.set(k, []);
+        rulesByStudent.get(k)!.push(r);
+      }
+    } catch (e) {
+      this.logger.warn(`Could not load fee adjustments: ${(e as any)?.message}`);
+    }
 
     if (students.length === 0) {
       throw new BadRequestException('No students found in this class/section');
@@ -1412,13 +1546,27 @@ export class FeesService {
             netAmount,
             paidAmount: 0,
             balanceAmount: netAmount,
-            status: FeeStatus.PENDING,
+            status: dueDate < new Date() ? FeeStatus.OVERDUE : FeeStatus.PENDING,
             dueDate,
             remarks: dto.remarks || '',
             isCustom: false,
           });
 
-          await fee.save();
+          // Apply the student's discounts / waivers / extra charges
+          const studentRules = rulesByStudent.get(String(student._id));
+          if (studentRules?.length) {
+            const applicable = rulesForBill(studentRules, fee);
+            if (applicable.length) applyRulesToFee(fee, applicable);
+            await fee.save();
+            const onceIds = applicable.filter(r => r.repeat === 'once').map(r => r._id);
+            if (onceIds.length) {
+              const AdjModel = await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'FeeAdjustment');
+              await AdjModel.updateMany({ _id: { $in: onceIds }, usedOnFee: { $exists: false } }, { usedOnFee: fee._id });
+              for (const r of studentRules) if (onceIds.some(id => String(id) === String(r._id))) r.usedOnFee = fee._id;
+            }
+          } else {
+            await fee.save();
+          }
           totalCreated.push(fee);
         } catch (error) {
           totalErrors.push({
@@ -1626,19 +1774,23 @@ export class FeesService {
     if (fee.status === FeeStatus.PAID) {
       throw new BadRequestException('Fee is already fully paid');
     }
+    if (fee.status === FeeStatus.WAIVED) {
+      throw new BadRequestException('This bill was waived; nothing to pay');
+    }
 
-    const amount = dto.markFullyPaid ? fee.balanceAmount : dto.amount;
-    
+    const amount = dto.markFullyPaid || dto.amount == null ? fee.balanceAmount : dto.amount;
+    if (!(amount > 0)) throw new BadRequestException('Nothing left to pay on this bill');
+
     if (amount > fee.balanceAmount) {
       throw new BadRequestException(`Amount exceeds balance (${fee.balanceAmount})`);
     }
 
-    const receiptNumber = await this.generateReceiptNumber();
+    const receiptNumber = await this.generateReceiptNumber(schoolCode);
 
     const payment = {
       amount,
       date: new Date(),
-      method: dto.paymentMethod,
+      method: dto.paymentMethod || 'cash',
       transactionId: dto.transactionId || '',
       receiptNumber,
       receivedBy: new Types.ObjectId(userId),
@@ -1646,8 +1798,8 @@ export class FeesService {
     };
 
     fee.payments.push(payment);
-    fee.paidAmount += amount;
-    fee.balanceAmount = fee.netAmount - fee.paidAmount;
+    fee.paidAmount = Math.round((fee.paidAmount + amount) * 100) / 100;
+    fee.balanceAmount = Math.round((fee.netAmount - fee.paidAmount) * 100) / 100;
     fee.markedPaidBy = new Types.ObjectId(userId);
     fee.markedPaidAt = new Date();
 
@@ -1675,15 +1827,15 @@ export class FeesService {
       success: 0,
       failed: 0,
       errors: [] as any[],
+      receipts: [] as { feeId: string; receiptNumber: string; amount: number }[],
     };
 
     for (const feeId of dto.feeIds) {
       try {
-        await this.markFeeAsPaid(
+        const paid: any = await this.markFeeAsPaid(
           feeId,
           {
-            amount: 0,
-            paymentMethod: dto.paymentMethod,
+            paymentMethod: dto.paymentMethod || 'cash',
             transactionId: dto.transactionId,
             remarks: dto.remarks,
             markFullyPaid: true,
@@ -1691,6 +1843,8 @@ export class FeesService {
           schoolCode,
           userId,
         );
+        const last = paid?.payments?.[paid.payments.length - 1];
+        if (last) results.receipts.push({ feeId, receiptNumber: last.receiptNumber, amount: last.amount });
         results.success++;
       } catch (error) {
         results.failed++;
@@ -1809,7 +1963,7 @@ export class FeesService {
         month = 0;
     }
     
-    return new Date(year, month, Math.min(dueDay, 28));
+    return new Date(Date.UTC(year, month, Math.min(dueDay, 28), 12));
   }
 
   private getPeriodStartMonth(periodType: FeePeriodType, periodNumber: number): number {

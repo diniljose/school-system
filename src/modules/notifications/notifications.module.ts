@@ -2,23 +2,13 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
-import {
-  Notification,
-  NotificationSchema,
-} from '../../database/schemas/notification.schema';
-import { User, UserSchema } from '../../database/schemas/user.schema';
-import { Class, ClassSchema } from '../../database/schemas/class.schema';
+import { NotificationAudienceService } from './notification-audience.service';
+import { School, SchoolSchema } from '../../database/schemas/school.schema';
 
 @Module({
-  imports: [
-    MongooseModule.forFeature([
-      { name: Notification.name, schema: NotificationSchema },
-      { name: User.name, schema: UserSchema },
-      { name: Class.name, schema: ClassSchema },
-    ]),
-  ],
+  imports: [MongooseModule.forFeature([{ name: School.name, schema: SchoolSchema }])],
   controllers: [NotificationsController],
-  providers: [NotificationsService],
+  providers: [NotificationsService, NotificationAudienceService],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

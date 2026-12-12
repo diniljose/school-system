@@ -8,6 +8,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { UsersModule } from '../users/users.module';
 import { SchoolsModule } from '../schools/schools.module';
+import { PlatformModule } from '../platform/platform.module';
 import { ACCESS_TOKEN_SECRET, JWT_EXPIRES_IN } from '../../constants';
 import {
   AuditLog,
@@ -19,6 +20,7 @@ import { TenantDatabaseService } from '../../database/tenant-database.service';
   imports: [
     UsersModule,
     SchoolsModule,
+    PlatformModule,
     MongooseModule.forFeature([
       { name: AuditLog.name, schema: AuditLogSchema },
     ]),

@@ -1,3 +1,5 @@
+import { TuitionModule } from './modules/tuition/tuition.module';
+import { PlatformModule } from './modules/platform/platform.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -78,6 +80,8 @@ import { AppService } from './app.service';
     AuthModule,
     UsersModule,
     SchoolsModule,
+    PlatformModule,
+    TuitionModule,
     SubscriptionsModule,
     AcademicYearsModule,
     ClassesModule,

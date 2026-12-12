@@ -7,6 +7,9 @@ import {
   IsOptional,
   Matches,
   IsPhoneNumber,
+  IsArray,
+  ArrayMaxSize,
+  IsIn,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -94,4 +97,22 @@ export class RegisterSchoolDto {
   @IsString()
   @IsOptional()
   schoolPhone?: string;
+
+  @ApiPropertyOptional({ example: 'growth', description: 'Plan chosen on the home page (leave empty for a custom pick of modules)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  planKey?: string;
+
+  @ApiPropertyOptional({ example: ['attendance', 'fees'], description: 'Modules for a custom pick' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(30)
+  modules?: string[];
+
+  @ApiPropertyOptional({ enum: ['monthly', 'yearly'] })
+  @IsOptional()
+  @IsIn(['monthly', 'yearly'])
+  billingCycle?: 'monthly' | 'yearly';
 }

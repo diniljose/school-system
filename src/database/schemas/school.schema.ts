@@ -141,6 +141,10 @@ export class School {
 
   @Prop({ type: Object })
   metadata: Record<string, any>;
+
+  /** Plan, modules, trial and billing period (managed by the platform admin). */
+  @Prop({ type: Object, default: undefined })
+  plan: Record<string, any>;
 }
 
 export const SchoolSchema = SchemaFactory.createForClass(School);

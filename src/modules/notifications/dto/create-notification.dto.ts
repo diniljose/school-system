@@ -12,6 +12,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { AudienceDto } from './audience.dto';
 import {
   NotificationType,
   NotificationPriority,
@@ -99,6 +100,17 @@ export class CreateNotificationDto {
   @ApiPropertyOptional({ description: 'Send SMS notification', default: true }) @IsOptional() @IsBoolean() sendSMS?: boolean;
   @ApiPropertyOptional({ description: 'Send push notification', default: true }) @IsOptional() @IsBoolean() sendPush?: boolean;
   @ApiPropertyOptional({ description: 'Send in-app notification', default: true }) @IsOptional() @IsBoolean() sendInApp?: boolean;
+
+  @ApiPropertyOptional({ description: 'Who it is for (groups, classes, people, smart lists)', type: AudienceDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AudienceDto)
+  audience?: AudienceDto;
+
+  @ApiPropertyOptional({ description: 'Send straight away (default true unless scheduledFor is set)' })
+  @IsOptional()
+  @IsBoolean()
+  sendNow?: boolean;
 
   @ApiPropertyOptional({ description: 'Additional metadata', type: Object })
   @IsOptional()

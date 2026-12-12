@@ -37,4 +37,6 @@ export enum RecipientType {
   CLASS = 'class',
   SECTION = 'section',
   INDIVIDUAL = 'individual',
+  /** Any mix of groups, classes and hand-picked people (see `audience`). */
+  CUSTOM = 'custom',
 }

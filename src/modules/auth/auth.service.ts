@@ -10,11 +10,13 @@
  * Fixed: double password hashing, console.log removal, forgot/reset password implementation
  * Updated: Multi-tenant support - school users are in tenant databases
  */
+import { PlatformService } from '../platform/platform.service';
 import {
   Injectable,
   UnauthorizedException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
@@ -53,6 +55,7 @@ export class AuthService {
     private tenantDatabaseService: TenantDatabaseService,
     @InjectModel(AuditLog.name)
     private auditLogModel: Model<AuditLogDocument>,
+    @Optional() private platformService?: PlatformService,
   ) {}
 
   async login(loginDto: LoginDto) {
@@ -476,19 +479,26 @@ export class AuthService {
       }
     }
 
+    // The plan / modules picked on the home page (checked against what is on offer)
+    const requestedPlan = this.platformService
+      ? await this.platformService.buildRequestedPlan({ planKey: dto.planKey || null, modules: dto.modules || [], billingCycle: dto.billingCycle })
+      : undefined;
+    const platformSettings = this.platformService ? await this.platformService.getSettings() : null;
+
     // Hash the password for storage (will be used when creating user after approval)
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
     // Create the school with PENDING_APPROVAL status
     let school: any;
     try {
-      school = await this.schoolsService.create({
+      school = await this.schoolsService.create(<any>{
         name: dto.schoolName,
         code: finalCode,
         slug: finalSlug,
         address: dto.schoolAddress,
         email: dto.schoolEmail || dto.email,
         phone: dto.schoolPhone,
+        plan: requestedPlan,
         // Store pending admin credentials (NOT as a user yet)
         pendingAdmin: {
           firstName: dto.firstName,
@@ -536,6 +546,21 @@ export class AuthService {
       `New school registration pending approval: ${school.name} (${school.code})`,
     );
 
+    // Free-trial sign-ups can be let in straight away (platform setting)
+    if (platformSettings?.autoApprove) {
+      try {
+        await this.schoolsService.approveSchool(school._id.toString(), school._id.toString());
+        return {
+          message: `Your school is ready. Your ${platformSettings.trialDays}-day free trial has started — you can sign in now.`,
+          school: { id: school._id.toString(), name: school.name, code: school.code, status: 'active' },
+          pendingApproval: false,
+          trialDays: platformSettings.trialDays,
+        };
+      } catch (e: any) {
+        this.logger.warn(`Auto-approve failed for ${school.code}: ${e?.message}. Leaving it for manual approval.`);
+      }
+    }
+
     // Do NOT return tokens - user cannot login until school is approved
     return {
       message: 'School registration submitted successfully. Your registration is pending approval by the system administrator. You will receive an email once your school is approved.',
@@ -546,6 +571,7 @@ export class AuthService {
         status: 'pending_approval',
       },
       pendingApproval: true,
+      trialDays: platformSettings?.trialDays ?? null,
     };
   }
 
