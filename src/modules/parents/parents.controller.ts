@@ -1,21 +1,5 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiParam,
-} from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { ParentsService } from './parents.service';
 import { CreateParentDto } from './dto/create-parent.dto';
 import { UpdateParentDto } from './dto/update-parent.dto';
@@ -35,126 +19,77 @@ export class ParentsController {
 
   @Post()
   @RequirePermissions('parent:create')
-  @ApiOperation({ summary: 'Create new parent' })
-  @ApiResponse({ status: 201, description: 'Parent created successfully' })
-  @ApiResponse({ status: 400, description: 'Bad request' })
-  async create(
-    @Body() createParentDto: CreateParentDto,
-    @CurrentUser('school') schoolId: string,
-    @CurrentUser('schoolCode') schoolCode: string,
-  ) {
-    return this.parentsService.create(createParentDto, schoolId, schoolCode);
+  @ApiOperation({ summary: 'Add a parent, optionally linked to students (studentIds)' })
+  create(@Body() dto: CreateParentDto, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.create(dto, schoolId, code);
   }
 
   @Get()
   @RequirePermissions('parent:view')
-  @ApiOperation({ summary: 'Get all parents with pagination and filters' })
-  @ApiResponse({ status: 200, description: 'Return all parents' })
-  async findAll(
-    @Query() queryParentDto: QueryParentDto,
-    @CurrentUser('school') schoolId: string,
-    @CurrentUser('schoolCode') schoolCode: string,
-  ) {
-    return this.parentsService.findAll(schoolId, queryParentDto, schoolCode);
+  @ApiOperation({ summary: 'Parents with their children (class and section). Search also matches a child’s name.' })
+  findAll(@Query() q: QueryParentDto, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.findAll(schoolId, q, code);
+  }
+
+  @Get('from-guardians')
+  @RequirePermissions('parent:view')
+  @ApiOperation({ summary: 'How many students have guardian details but no linked parent yet' })
+  guardiansWaiting(@CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.fromGuardians(schoolId, code, true);
+  }
+
+  @Post('from-guardians')
+  @RequirePermissions('parent:create')
+  @ApiOperation({ summary: 'Create or link parents from the guardian details saved on students' })
+  fromGuardians(@CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.fromGuardians(schoolId, code, false);
   }
 
   @Get('by-student/:studentId')
   @RequirePermissions('parent:view')
-  @ApiOperation({ summary: 'Get all parents of a specific student' })
+  @ApiOperation({ summary: 'Parents of one student, plus guardian details not saved as a parent yet' })
   @ApiParam({ name: 'studentId', type: String })
-  @ApiResponse({ status: 200, description: 'Return parents of the student' })
-  @ApiResponse({ status: 404, description: 'Student not found' })
-  async findByStudent(
-    @Param('studentId') studentId: string,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    return this.parentsService.findByStudent(studentId, schoolId);
+  findByStudent(@Param('studentId') studentId: string, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.findByStudent(studentId, schoolId, code);
   }
 
   @Get(':id')
   @RequirePermissions('parent:view')
-  @ApiOperation({ summary: 'Get parent by ID' })
-  @ApiParam({ name: 'id', type: String })
-  @ApiResponse({ status: 200, description: 'Return the parent' })
-  @ApiResponse({ status: 404, description: 'Parent not found' })
-  async findOne(
-    @Param('id') id: string,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    return this.parentsService.findOne(id, schoolId);
+  findOne(@Param('id') id: string, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.findOne(id, schoolId, code);
   }
 
   @Patch(':id')
   @RequirePermissions('parent:update')
-  @ApiOperation({ summary: 'Update parent' })
-  @ApiParam({ name: 'id', type: String })
-  @ApiResponse({ status: 200, description: 'Parent updated successfully' })
-  @ApiResponse({ status: 404, description: 'Parent not found' })
-  async update(
-    @Param('id') id: string,
-    @Body() updateParentDto: UpdateParentDto,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    return this.parentsService.update(id, updateParentDto, schoolId);
+  update(@Param('id') id: string, @Body() dto: UpdateParentDto, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.update(id, dto, schoolId, code);
   }
 
   @Delete(':id')
   @RequirePermissions('parent:delete')
-  @ApiOperation({ summary: 'Delete parent' })
-  @ApiParam({ name: 'id', type: String })
-  @ApiResponse({ status: 200, description: 'Parent deleted successfully' })
-  @ApiResponse({ status: 404, description: 'Parent not found' })
-  async remove(
-    @Param('id') id: string,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    await this.parentsService.remove(id, schoolId);
-    return { message: 'Parent deleted successfully' };
+  async remove(@Param('id') id: string, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    await this.parentsService.remove(id, schoolId, code);
+    return { message: 'Parent removed' };
   }
 
   @Post(':id/link-child')
   @RequirePermissions('parent:update')
-  @ApiOperation({ summary: 'Link a child (student) to parent' })
-  @ApiParam({ name: 'id', type: String, description: 'Parent ID' })
-  @ApiResponse({ status: 200, description: 'Child linked successfully' })
-  @ApiResponse({ status: 404, description: 'Parent or student not found' })
-  async linkChild(
-    @Param('id') id: string,
-    @Body() linkChildDto: LinkChildDto,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    return this.parentsService.linkChild(id, linkChildDto, schoolId);
+  @ApiOperation({ summary: 'Link a student to this parent' })
+  linkChild(@Param('id') id: string, @Body() dto: LinkChildDto, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.linkChild(id, dto, schoolId, code);
   }
 
   @Delete(':id/children/:childId')
   @RequirePermissions('parent:update')
-  @ApiOperation({ summary: 'Unlink a child (student) from parent' })
-  @ApiParam({ name: 'id', type: String, description: 'Parent ID' })
-  @ApiParam({ name: 'childId', type: String, description: 'Student ID' })
-  @ApiResponse({ status: 200, description: 'Child unlinked successfully' })
-  @ApiResponse({ status: 404, description: 'Parent or student not found' })
-  async unlinkChild(
-    @Param('id') id: string,
-    @Param('childId') childId: string,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    return this.parentsService.unlinkChild(id, childId, schoolId);
+  @ApiOperation({ summary: 'Unlink a student from this parent' })
+  unlinkChild(@Param('id') id: string, @Param('childId') childId: string, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.unlinkChild(id, childId, schoolId, code);
   }
 
   @Post(':id/set-primary')
   @RequirePermissions('parent:update')
-  @ApiOperation({ summary: 'Set parent as primary contact for their children' })
-  @ApiParam({ name: 'id', type: String, description: 'Parent ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Parent set as primary contact successfully',
-  })
-  @ApiResponse({ status: 404, description: 'Parent not found' })
-  async setAsPrimaryContact(
-    @Param('id') id: string,
-    @CurrentUser('school') schoolId: string,
-  ) {
-    return this.parentsService.setAsPrimaryContact(id, schoolId);
+  @ApiOperation({ summary: 'Make this parent the first contact for their children' })
+  setPrimary(@Param('id') id: string, @CurrentUser('school') schoolId: string, @CurrentUser('schoolCode') code: string) {
+    return this.parentsService.setAsPrimaryContact(id, schoolId, code);
   }
 }
-

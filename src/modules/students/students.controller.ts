@@ -241,6 +241,21 @@ export class StudentsController {
     return this.studentsService.getActionOptions(status);
   }
 
+  @Post('bulk/action')
+  @Permissions('student:update')
+  @ApiOperation({ summary: 'Perform bulk action on multiple students' })
+  @ApiResponse({ status: 200, description: 'Bulk action completed' })
+  async performBulkAction(
+    @Body() bulkActionDto: BulkStudentActionDto,
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('sub') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.studentsService.performBulkAction(bulkActionDto, schoolId, userId, {
+      schoolCode: (req as any).user?.schoolCode,
+      isTenantUser: (req as any).user?.isTenantUser,
+    });
+  }
   @Post(':id/action')
   @Permissions('student:update')
   @ApiOperation({ summary: 'Perform action on student (promote, fail, transfer, etc.)' })
@@ -260,20 +275,6 @@ export class StudentsController {
     });
   }
 
-  @Post('bulk/action')
-  @Permissions('student:update')
-  @ApiOperation({ summary: 'Perform bulk action on multiple students' })
-  @ApiResponse({ status: 200, description: 'Bulk action completed' })
-  async performBulkAction(
-    @Body() bulkActionDto: BulkStudentActionDto,
-    @CurrentUser('school') schoolId: string,
-    @CurrentUser('sub') userId: string,
-    @Req() req: Request,
-  ) {
-    return this.studentsService.performBulkAction(bulkActionDto, schoolId, userId, {
-      schoolCode: (req as any).user?.schoolCode,
-      isTenantUser: (req as any).user?.isTenantUser,
-    });
-  }
+
 }
 

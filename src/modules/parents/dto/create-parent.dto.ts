@@ -9,6 +9,10 @@ import {
   MinLength,
   MaxLength,
   Matches,
+  IsIn,
+  IsArray,
+  ArrayMaxSize,
+  IsMongoId,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -47,32 +51,28 @@ export class CreateParentDto {
   @MaxLength(100)
   firstName: string;
 
-  @ApiProperty()
-  @IsNotEmpty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  @MinLength(2)
   @MaxLength(100)
-  lastName: string;
+  lastName?: string;
 
-  @ApiProperty({ enum: ['father', 'mother', 'guardian'] })
+  @ApiProperty({ enum: ['father', 'mother', 'guardian', 'other'] })
   @IsNotEmpty()
-  @IsString()
+  @IsIn(['father', 'mother', 'guardian', 'other'])
   relationship: string;
 
-  @ApiProperty()
-  @IsNotEmpty()
+  @ApiPropertyOptional({ description: 'Optional: many parents have no email' })
+  @IsOptional()
   @IsEmail()
-  email: string;
+  email?: string;
 
   @ApiProperty()
   @IsNotEmpty()
   @IsString()
-  @Matches(
-    /^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/,
-    {
-      message: 'Invalid phone number format',
-    },
-  )
+  @MaxLength(25)
+  @Matches(/^\+?[\d\s\-().]*$/, { message: 'Phone can only have digits, spaces, + - ( )' })
+  @Matches(/^(\D*\d){6,15}\D*$/, { message: 'Phone needs 6 to 15 digits' })
   phone: string;
 
   @ApiPropertyOptional()
@@ -105,4 +105,11 @@ export class CreateParentDto {
   @IsOptional()
   @IsBoolean()
   isPrimary?: boolean;
+
+  @ApiPropertyOptional({ type: [String], description: 'Students to link this parent to straight away' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsMongoId({ each: true })
+  studentIds?: string[];
 }

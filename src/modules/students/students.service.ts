@@ -28,6 +28,7 @@ import {
   AuditLogDocument,
   AuditAction,
 } from '../../database/schemas/audit-log.schema';
+import { guardianToParent } from '../parents/guardian-link';
 
 export interface TenantContext {
   schoolId?: string;
@@ -137,6 +138,17 @@ export class StudentsService {
     const student = new model(studentData);
     const saved = await student.save();
 
+    // The guardian typed on the admission form becomes a parent linked to this student,
+    // so the school can always see and call the family from the student's page.
+    if (context?.schoolCode && (saved as any).guardianPhone) {
+      try {
+        const P = await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, 'Parent');
+        await guardianToParent(P, model as any, saved.toObject(), schoolId);
+      } catch (e: any) {
+        this.logger?.warn?.(`Could not link guardian for ${saved._id}: ${e?.message}`);
+      }
+    }
+
     // Log activity
     if (userId) {
       await this.logActivity(
@@ -182,26 +194,41 @@ export class StudentsService {
       query.currentAcademicYear = new Types.ObjectId(filters.academicYearId);
     }
 
+    if (filters.gender) query.gender = filters.gender;
+    if (filters.transport === 'yes') query['transportInfo.usesTransport'] = true;
+    if (filters.transport === 'no') query['transportInfo.usesTransport'] = { $ne: true };
+    if (filters.noClass === 'yes') query.currentClass = { $in: [null] };
+
     if (filters.search) {
-      query.$or = [
-        { firstName: { $regex: filters.search, $options: 'i' } },
-        { lastName: { $regex: filters.search, $options: 'i' } },
-        { admissionNumber: { $regex: filters.search, $options: 'i' } },
-      ];
+      // every word must match somewhere ("aarav sharma", "A-0123", "98450")
+      const terms = String(filters.search).trim().split(/\s+/).filter(Boolean).slice(0, 5)
+        .map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      if (terms.length) {
+        query.$and = terms.map(r => ({ $or: [{ firstName: r }, { lastName: r }, { admissionNumber: r }, { rollNumber: r }, { phone: r }, { email: r }] }));
+      }
     }
 
     const page = filters.page || 1;
     const limit = filters.limit || 20;
     const skip = (page - 1) * limit;
+    const dir = filters.sortOrder === 'desc' ? -1 : 1;
+    const sortMap: Record<string, any> = {
+      name: { firstName: dir, lastName: dir }, firstName: { firstName: dir, lastName: dir }, lastName: { lastName: dir, firstName: dir },
+      admissionNumber: { admissionNumber: dir }, rollNumber: { currentClass: 1, currentSection: 1, rollNumber: dir },
+      class: { currentClass: dir, currentSection: dir, firstName: 1 }, currentClass: { currentClass: dir, currentSection: dir, firstName: 1 },
+      createdAt: { createdAt: dir }, status: { status: dir, firstName: 1 },
+    };
+    const sort = { ...(sortMap[filters.sortBy || 'name'] || sortMap.name), _id: 1 };
 
     const [students, total] = await Promise.all([
       model
         .find(query)
         .populate('currentClass', 'name grade')
         .populate('parents', 'firstName lastName phone relationship')
+        .sort(sort)
         .skip(skip)
         .limit(limit)
-        .sort({ firstName: 1 }),
+        .collation({ locale: 'en', numericOrdering: true }),
       model.countDocuments(query),
     ]);
 

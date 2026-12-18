@@ -73,6 +73,19 @@ export class AttendanceController {
     return { success: true, data: [] };
   }
 
+  @Get('status')
+  @RequirePermissions('attendance:view')
+  @ApiOperation({ summary: 'Is this register taken? By whom, when, and what was changed later' })
+  async registerStatus(
+    @Query('classId') classId: string,
+    @Query('section') section: string,
+    @Query('date') date: string,
+    @Req() req: Request,
+  ) {
+    const u = (req as any).user;
+    return this.attendanceService.registerStatus(classId, section || undefined, date, { schoolCode: u?.schoolCode, isTenantUser: u?.isTenantUser } as any);
+  }
+
   @Get('daily-summary')
   @RequirePermissions('attendance:view')
   @ApiOperation({ summary: 'Get daily attendance summary for dashboard charts' })

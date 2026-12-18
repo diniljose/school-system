@@ -254,10 +254,12 @@ export class ResultsService {
       studentId?: string;
       academicYearId?: string;
       isPublished?: boolean;
+      section?: string;
+      search?: string;
     },
     context?: TenantContext,
   ) {
-    const { page = 1, limit = 20, studentId, academicYearId, isPublished } = options || {};
+    const { page = 1, limit = 20, studentId, academicYearId, isPublished, section, search } = options || {};
     const skip = (page - 1) * limit;
 
     const filter: any = {};
@@ -284,6 +286,20 @@ export class ResultsService {
 
     if (isPublished !== undefined) {
       filter.isPublished = isPublished;
+    }
+
+    // section / name search: narrow to the matching students first (results don't store the section)
+    if ((section && classId) || search?.trim()) {
+      const Student = await this.getStudentModel(context);
+      const sq: any = {};
+      if (classId) sq.currentClass = new Types.ObjectId(classId);
+      if (section && classId) sq.currentSection = section;
+      const terms = (search || '').trim().split(/\s+/).filter(Boolean).slice(0, 5)
+        .map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      if (terms.length) sq.$and = terms.map(r => ({ $or: [{ firstName: r }, { lastName: r }, { admissionNumber: r }] }));
+      const ids = await Student.find(sq).select('_id').limit(5000).lean();
+      const set = ids.map((x: any) => x._id);
+      filter.student = filter.student ? { $in: set.filter((x: any) => String(x) === String(filter.student)) } : { $in: set };
     }
 
     const ResultModel = await this.getResultModel(context);

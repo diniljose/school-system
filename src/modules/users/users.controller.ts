@@ -21,6 +21,13 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { UsersService } from './users.service';
+
+/** Never send password hashes or reset tokens back to the browser. */
+function withoutSecrets(u: any) {
+  const o = u?.toObject ? u.toObject() : { ...u };
+  delete o.password; delete o.passwordResetToken; delete o.passwordResetExpires;
+  return o;
+}
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { QueryUserDto } from './dto/query-user.dto';
@@ -43,10 +50,11 @@ export class UsersController {
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'User already exists' })
   async create(@Body() createUserDto: CreateUserDto, @Req() req: Request) {
-    return this.usersService.create(createUserDto, {
+    const user = await this.usersService.create(createUserDto, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
     });
+    return withoutSecrets(user);
   }
 
   @Post('bulk')

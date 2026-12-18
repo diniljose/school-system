@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsMongoId,
   IsInt,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -108,4 +109,10 @@ export class MarkAttendanceDto {
   @IsOptional()
   @IsString()
   period?: string;
+
+  @ApiPropertyOptional({ description: 'Why the register was changed after it was taken (shown to families when they are told)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  changeReason?: string;
 }

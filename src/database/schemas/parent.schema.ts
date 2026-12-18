@@ -11,14 +11,14 @@ export class Parent {
   @Prop({ required: true })
   firstName: string;
 
-  @Prop({ required: true })
+  @Prop({ default: '' })
   lastName: string;
 
   @Prop({ required: true })
   relationship: string; // father, mother, guardian
 
-  @Prop({ required: true })
-  email: string;
+  @Prop({ trim: true, lowercase: true })
+  email?: string;
 
   @Prop({ required: true })
   phone: string;
@@ -58,5 +58,6 @@ export const ParentSchema = SchemaFactory.createForClass(Parent);
 
 // Scale indexes for parent lookups
 ParentSchema.index({ school: 1, phone: 1 });
+ParentSchema.index({ children: 1 });
 ParentSchema.index({ school: 1, email: 1 });
 ParentSchema.index({ school: 1, lastName: 1, firstName: 1 });

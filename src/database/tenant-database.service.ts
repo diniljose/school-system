@@ -34,6 +34,7 @@ import { AuditLogSchema } from './schemas/audit-log.schema';
 import { SchoolSchema } from './schemas/school.schema';
 import { PromotionSchema } from './schemas/promotion.schema';
 import { TransferSchema } from './schemas/transfer.schema';
+import { StaffMemberSchema } from './schemas/staff-member.schema';
 
 // Schema registry for tenant databases
 const TENANT_SCHEMAS: Record<string, Schema> = {
@@ -62,6 +63,7 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   Promotion: PromotionSchema,
   Transfer: TransferSchema,
   School: SchoolSchema,
+  StaffMember: StaffMemberSchema,
 };
 
 @Injectable()

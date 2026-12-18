@@ -38,6 +38,25 @@ export class Attendance {
 
   @Prop()
   period: number; // Period number if period-wise
+
+  /** Who last changed the register after it was first taken (markedBy stays the first person) */
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  lastChangedBy: Types.ObjectId;
+
+  @Prop()
+  lastChangedAt: Date;
+
+  /** Every change after the first save: who, when, why, and which students moved from what to what (newest last, last 30 kept) */
+  @Prop({ type: [Object], default: [] })
+  changes: {
+    at: Date;
+    by: Types.ObjectId;
+    byName: string;
+    reason: string;
+    late: boolean;
+    notified: number;
+    items: { student: Types.ObjectId; name: string; from: string; to: string }[];
+  }[];
 }
 
 export const AttendanceSchema = SchemaFactory.createForClass(Attendance);

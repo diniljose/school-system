@@ -1,4 +1,6 @@
 import { TuitionModule } from './modules/tuition/tuition.module';
+import { StaffModule } from './modules/staff/staff.module';
+import { SchoolStructureModule } from './modules/school-structure/school-structure.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -81,6 +83,8 @@ import { AppService } from './app.service';
     UsersModule,
     SchoolsModule,
     PlatformModule,
+    SchoolStructureModule,
+    StaffModule,
     TuitionModule,
     SubscriptionsModule,
     AcademicYearsModule,

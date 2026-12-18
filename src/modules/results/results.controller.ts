@@ -113,6 +113,8 @@ export class ResultsController {
         studentId: query.studentId,
         academicYearId: query.academicYearId,
         isPublished: query.isPublished,
+        section: query.section,
+        search: query.search,
       },
       context,
     );

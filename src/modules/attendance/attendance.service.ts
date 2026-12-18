@@ -26,6 +26,9 @@ import { QueryAttendanceDto } from './dto/query-attendance.dto';
 import { AttendanceStatus } from '../../common/enums/student-status.enum';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
 
+/** Changes made this many hours after a register was first taken are told to the student and their parents. */
+export const LATE_EDIT_HOURS = 3;
+
 export interface TenantContext {
   schoolId?: string;
   schoolCode?: string;
@@ -354,14 +357,111 @@ export class AttendanceService {
     }
 
     if (existingAttendance) {
+      // The register was already taken: keep who took it first, and record exactly what changed.
+      const before = new Map((existingAttendance.records || []).map((r: any) => [String(r.student), r.status]));
+      const diff = attendanceRecords
+        .filter((r: any) => before.has(String(r.student)) ? before.get(String(r.student)) !== r.status : r.status !== 'present')
+        .map((r: any) => ({ student: r.student, from: before.get(String(r.student)) || 'not marked', to: r.status }));
+      const firstBy = existingAttendance.markedBy;
       Object.assign(existingAttendance, attendanceData);
+      existingAttendance.markedBy = firstBy || attendanceData.markedBy;
+      let summary: any = { changed: diff.length, late: false, notified: 0 };
+      if (diff.length) {
+        const takenAt: Date = (existingAttendance as any).createdAt || new Date();
+        const late = Date.now() - new Date(takenAt).getTime() > LATE_EDIT_HOURS * 3600_000;
+        const names = await this.studentNames(studentModel, diff.map(d => d.student));
+        const byName = await this.userName(userId, context);
+        const reason = (markAttendanceDto.changeReason || '').trim();
+        const notified = late && context?.schoolCode
+          ? await this.tellFamilies(context.schoolCode, schoolId, userId, byName, attendanceDate, diff, names, reason).catch((e) => { this.logger.warn(`Attendance change notice failed: ${e?.message}`); return 0; })
+          : 0;
+        existingAttendance.lastChangedBy = new Types.ObjectId(userId);
+        existingAttendance.lastChangedAt = new Date();
+        const entry = { at: new Date(), by: new Types.ObjectId(userId), byName, reason, late, notified, items: diff.map(d => ({ ...d, name: names.get(String(d.student)) || '' })) };
+        existingAttendance.changes = [...((existingAttendance as any).changes || []), entry].slice(-30) as any;
+        existingAttendance.markModified('changes');
+        summary = { changed: diff.length, late, notified };
+      }
       await existingAttendance.save();
-      return existingAttendance;
+      return { ...existingAttendance.toObject(), changeSummary: summary };
     }
 
     const attendance = new attendanceModel(attendanceData);
     await attendance.save();
-    return attendance;
+    return { ...attendance.toObject(), changeSummary: { changed: 0, late: false, notified: 0, first: true } };
+  }
+
+  /** Whether a register is taken, by whom and when, and what was changed later. */
+  async registerStatus(classId: string, section: string | undefined, date: string, context?: TenantContext) {
+    if (!classId || !Types.ObjectId.isValid(classId)) throw new BadRequestException('Choose a class');
+    if (!date || !/^\d{4}-\d{2}-\d{2}/.test(date)) throw new BadRequestException('Choose a date');
+    const attendanceModel = await this.getAttendanceModel(context);
+    const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+    const doc: any = await attendanceModel.findOne({ class: new Types.ObjectId(classId), section: section || 'A', date: new Date(y, m - 1, d), subject: null, period: null }).lean();
+    if (!doc) return { taken: false, lateAfterHours: LATE_EDIT_HOURS };
+    const takenAt: Date = doc.createdAt;
+    const [takenBy, changedBy] = await Promise.all([this.userName(String(doc.markedBy || ''), context), doc.lastChangedBy ? this.userName(String(doc.lastChangedBy), context) : Promise.resolve('')]);
+    const counts: Record<string, number> = {};
+    for (const r of doc.records || []) counts[r.status] = (counts[r.status] || 0) + 1;
+    return {
+      taken: true, takenAt, takenBy, lastChangedAt: doc.lastChangedAt || null, lastChangedBy: changedBy,
+      lateAfter: new Date(new Date(takenAt).getTime() + LATE_EDIT_HOURS * 3600_000), lateAfterHours: LATE_EDIT_HOURS,
+      counts, students: (doc.records || []).length,
+      changes: (doc.changes || []).slice(-10).reverse().map((c: any) => ({ at: c.at, byName: c.byName, reason: c.reason, late: c.late, notified: c.notified, items: (c.items || []).map((i: any) => ({ name: i.name, from: i.from, to: i.to })) })),
+    };
+  }
+
+  private async studentNames(studentModel: Model<any>, ids: any[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const rows: any[] = await studentModel.find({ _id: { $in: ids } }).select('firstName lastName').lean();
+    return new Map(rows.map(r => [String(r._id), `${r.firstName || ''} ${r.lastName || ''}`.trim()]));
+  }
+
+  private async userName(userId: string, context?: TenantContext): Promise<string> {
+    if (!userId || !Types.ObjectId.isValid(userId) || !context?.schoolCode) return '';
+    const User = await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, 'User');
+    const u: any = await User.findById(userId).select('firstName lastName').lean();
+    return u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '';
+  }
+
+  /**
+   * A late change (more than LATE_EDIT_HOURS after the register was taken) is told to the student and
+   * their parents, one message per student, so families are never surprised by a changed record.
+   * Returns how many people were told (only people with an app login can be told).
+   */
+  private async tellFamilies(code: string, schoolId: string, userId: string, byName: string, day: Date,
+    diff: { student: any; from: string; to: string }[], names: Map<string, string>, reason: string): Promise<number> {
+    const [Student, Parent, Notification] = await Promise.all(['Student', 'Parent', 'Notification'].map(n => this.tenantDatabaseService.getTenantModel<any>(code, n)));
+    const ids = diff.map(x => x.student);
+    const [studs, parents]: any[][] = await Promise.all([
+      Student.find({ _id: { $in: ids } }).select('user parents school').lean(),
+      Parent.find({ isActive: { $ne: false }, children: { $in: ids }, user: { $ne: null } }).select('user children').lean(),
+    ]);
+    const label = (st: string) => ({ present: 'Present', absent: 'Absent', late: 'Late', half_day: 'Half day', excused: 'Excused', leave: 'On leave', 'not marked': 'Not marked' } as any)[st] || st;
+    const dayText = day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    let told = 0;
+    for (const d of diff) {
+      const s = studs.find(x => String(x._id) === String(d.student));
+      const to = new Set<string>();
+      if (s?.user) to.add(String(s.user));
+      for (const p of parents) if ((p.children || []).some((c: any) => String(c) === String(d.student)) || (s?.parents || []).some((x: any) => String(x) === String(p._id))) to.add(String(p.user));
+      if (!to.size) continue;
+      const name = names.get(String(d.student)) || 'Your child';
+      const now = new Date();
+      await Notification.create({
+        school: new Types.ObjectId(schoolId && Types.ObjectId.isValid(schoolId) ? schoolId : String(s?.school)),
+        title: `Attendance changed for ${name}`,
+        message: `${name}'s attendance for ${dayText} was changed from ${label(d.from)} to ${label(d.to)}${byName ? ` by ${byName}` : ''}.${reason ? ` Reason: ${reason}` : ''}`,
+        type: 'attendance', priority: 'high', status: 'sent', recipientType: 'individual', recipientModel: 'User',
+        recipients: [...to].map(x => new Types.ObjectId(x)), sender: new Types.ObjectId(userId), senderName: byName || 'School',
+        audienceLabel: `${name} and family`, sentAt: now, readBy: [],
+        channels: [{ type: 'in-app', enabled: true, sentAt: now, status: 'sent' }],
+        statistics: { totalRecipients: to.size, sent: to.size, delivered: to.size, read: 0, failed: 0, lastUpdated: now },
+        sendEmail: false, sendSMS: false, sendPush: false, sendInApp: true,
+      });
+      told += to.size;
+    }
+    return told;
   }
 
   async markIndividualAttendance(

@@ -5,6 +5,8 @@ import {
   IsNumber,
   IsBoolean,
   Min,
+  IsString,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -23,6 +25,18 @@ export class QueryResultDto {
   @IsOptional()
   @IsMongoId()
   studentId?: string;
+
+  @ApiPropertyOptional({ description: 'Only students of this section (with classId)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  section?: string;
+
+  @ApiPropertyOptional({ description: 'Student name or admission number' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  search?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
