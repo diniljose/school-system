@@ -205,6 +205,13 @@ export class SchoolStructureService {
 
     // take this section away from whoever teaches the subject there now
     const current = await Teacher.find({ subjectAssignments: { $elemMatch: { class: cls._id, subject: subject._id } } });
+    // remember who taught it until now (and since when), for the before/after teacher analysis
+    const before: { teacher: any; since: Date }[] = [];
+    for (const t of current as any[]) for (const a of t.subjectAssignments || []) {
+      if (String(a.class) !== cid || String(a.subject) !== sid) continue;
+      const secs: string[] = a.sections?.length ? a.sections : allSecs;
+      if (secs.includes(section)) before.push({ teacher: t._id, since: a.startDate || a.assignedDate || year?.startDate || new Date() });
+    }
     for (const t of current as any[]) {
       if (teacherId && String(t._id) === teacherId) continue;
       let changed = false;
@@ -239,7 +246,26 @@ export class SchoolStructureService {
     }
     // the subject belongs to the class from now on
     await Class.updateOne({ _id: cls._id }, { $addToSet: { subjects: subject._id } });
+    await this.recordTeaching(code, cls._id, section, subject._id, before, teacher?._id || null).catch(() => undefined);
     return { classId: cid, section, subject: { _id: sid, name: subject.name }, teacher: teacher ? this.person(teacher) : null };
+  }
+
+  /**
+   * Closes the open teaching record for this class section and subject and opens one for the new teacher.
+   * Teachers who taught it before history was kept get a record from their assignment date, so nothing is lost.
+   */
+  private async recordTeaching(code: string, classId: any, section: string, subjectId: any, before: { teacher: any; since: Date }[], newTeacher: any | null) {
+    const H = await this.m(code, 'TeachingHistory');
+    const now = new Date();
+    const key = { class: classId, section, subject: subjectId };
+    const open: any[] = await H.find({ ...key, to: null }).lean();
+    if (newTeacher && open.some(o => String(o.teacher) === String(newTeacher)) && open.length === 1) return; // same teacher again
+    for (const b of before) {
+      if (newTeacher && String(b.teacher) === String(newTeacher)) continue;
+      if (!open.some(o => String(o.teacher) === String(b.teacher))) await H.create({ ...key, teacher: b.teacher, from: new Date(b.since), to: now });
+    }
+    await H.updateMany({ ...key, to: null, ...(newTeacher ? { teacher: { $ne: newTeacher } } : {}) }, { $set: { to: now } });
+    if (newTeacher && !open.some(o => String(o.teacher) === String(newTeacher))) await H.create({ ...key, teacher: newTeacher, from: now, to: null });
   }
 
   // ───────────────────────── teachers ─────────────────────────

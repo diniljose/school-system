@@ -7,7 +7,7 @@
     "assets": [
       {
         "include": "**/*.py",
-        "outDir": "dist/src"
+        "outDir": "dist"
       }
     ],
     "watchAssets": true

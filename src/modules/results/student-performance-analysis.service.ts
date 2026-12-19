@@ -1,5 +1,6 @@
-import { InternalServerErrorException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { spawn } from 'child_process';
+import { existsSync } from 'fs';
 import { join } from 'path';
 
 const logger = new Logger('StudentPerformanceAnalysis');
@@ -94,13 +95,44 @@ export interface StudentPerformanceInsights {
   evidenceNote: string;
 }
 
-export function analyzeStudentPerformance(
+/**
+ * The script sits next to this file in src/, but a build may put it in dist/ or dist/src/.
+ * Look in each place so the analysis keeps working however the server was built.
+ */
+function findScript(): string | null {
+  const name = 'student-performance-analysis.py';
+  const candidates = [
+    join(__dirname, name),
+    join(__dirname, '..', '..', '..', 'src', 'modules', 'results', name),
+    join(__dirname, '..', '..', 'src', 'modules', 'results', name),
+    join(process.cwd(), 'src', 'modules', 'results', name),
+    join(process.cwd(), 'dist', 'src', 'modules', 'results', name),
+  ];
+  return candidates.find((p) => existsSync(p)) || null;
+}
+
+/**
+ * Optional extra written insights from the Python script.
+ * Never fails the request: if Python or the script is missing it resolves to null
+ * (the main analysis lives in the insights module and does not need Python).
+ */
+export async function analyzeStudentPerformance(
   input: StudentPerformanceAnalysisInput,
-): Promise<StudentPerformanceInsights> {
+): Promise<StudentPerformanceInsights | null> {
+  try {
+    return await runPython(input);
+  } catch (e: any) {
+    logger.warn(`Python insights skipped: ${e?.message || e}`);
+    return null;
+  }
+}
+
+function runPython(input: StudentPerformanceAnalysisInput): Promise<StudentPerformanceInsights> {
   const executable =
     process.env.PYTHON_EXECUTABLE ||
     (process.platform === 'win32' ? 'python' : 'python3');
-  const scriptPath = join(__dirname, 'student-performance-analysis.py');
+  const scriptPath = findScript();
+  if (!scriptPath) return Promise.reject(new Error('student-performance-analysis.py was not found next to the server code'));
 
   return new Promise((resolve, reject) => {
     let stdout = '';
@@ -122,13 +154,7 @@ export function analyzeStudentPerformance(
       settled = true;
       clearTimeout(timeout);
       if (detail) logger.error(detail);
-      reject(
-        new InternalServerErrorException(
-          timedOut
-            ? 'Student performance analysis timed out.'
-            : 'Student performance analysis could not be completed. Check the Python runtime configuration.',
-        ),
-      );
+      reject(new Error(timedOut ? 'Python analysis timed out.' : detail || 'Python analysis failed.'));
     };
 
     child.stdout.setEncoding('utf8');
