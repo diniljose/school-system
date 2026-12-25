@@ -1,3 +1,4 @@
+import { currentSchoolCode } from '../../database/tenant-context';
 import {
   Injectable,
   NotFoundException,
@@ -60,6 +61,38 @@ export class TimetableService {
     private tenantDatabaseService: TenantDatabaseService,
   ) {}
 
+  /** Class model of the signed-in school (falls back to the main database). */
+  private async classModelOf(): Promise<Model<ClassDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ClassDocument>(code, 'Class') : this.classModel;
+  }
+
+  /** Teacher model of the signed-in school (falls back to the main database). */
+  private async teacherModelOf(): Promise<Model<TeacherDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<TeacherDocument>(code, 'Teacher') : this.teacherModel;
+  }
+
+  /** Subject model of the signed-in school (falls back to the main database). */
+  private async subjectModelOf(): Promise<Model<SubjectDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<SubjectDocument>(code, 'Subject') : this.subjectModel;
+  }
+
+  /** AcademicYear model of the signed-in school (falls back to the main database). */
+  private async academicYearModelOf(): Promise<Model<AcademicYearDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(code, 'AcademicYear') : this.academicYearModel;
+  }
+
+
+  /** Timetable model of the signed-in school (falls back to the main database). */
+  private async timetableModelOf(): Promise<Model<TimetableDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<TimetableDocument>(code, 'Timetable') : this.timetableModel;
+  }
+
+
   // Helper methods to get tenant-aware models
   private async getTimetableModel(context?: TenantContext): Promise<Model<TimetableDocument>> {
     if (context?.isTenantUser && context?.schoolCode) {
@@ -68,7 +101,7 @@ export class TimetableService {
         'Timetable',
       );
     }
-    return this.timetableModel;
+    return (await this.timetableModelOf());
   }
 
   private async getClassModel(context?: TenantContext): Promise<Model<ClassDocument>> {
@@ -78,7 +111,7 @@ export class TimetableService {
         'Class',
       );
     }
-    return this.classModel;
+    return (await this.classModelOf());
   }
 
   private async getTeacherModel(context?: TenantContext): Promise<Model<TeacherDocument>> {
@@ -88,7 +121,7 @@ export class TimetableService {
         'Teacher',
       );
     }
-    return this.teacherModel;
+    return (await this.teacherModelOf());
   }
 
   private async getSubjectModel(context?: TenantContext): Promise<Model<SubjectDocument>> {
@@ -98,7 +131,7 @@ export class TimetableService {
         'Subject',
       );
     }
-    return this.subjectModel;
+    return (await this.subjectModelOf());
   }
 
   private async getAcademicYearModel(context?: TenantContext): Promise<Model<AcademicYearDocument>> {
@@ -108,7 +141,7 @@ export class TimetableService {
         'AcademicYear',
       );
     }
-    return this.academicYearModel;
+    return (await this.academicYearModelOf());
   }
 
   async create(
@@ -291,7 +324,7 @@ export class TimetableService {
   }
 
   async findById(id: string, schoolId: string) {
-    const timetable = await this.timetableModel
+    const timetable = await (await this.timetableModelOf())
       .findOne({
         _id: new Types.ObjectId(id),
         school: new Types.ObjectId(schoolId),
@@ -309,8 +342,32 @@ export class TimetableService {
     return timetable;
   }
 
+  /** schedule is stored as plain objects, so populate() cannot add names; attach them here. */
+  private async withPeriodNames<T>(docs: T[]): Promise<any[]> {
+    const rows: any[] = docs.map((d: any) => (typeof d?.toObject === 'function' ? d.toObject() : d));
+    const subIds = new Set<string>(), teacherIds = new Set<string>();
+    const idOf = (v: any) => (v?._id ? String(v._id) : v ? String(v) : '');
+    for (const r of rows) for (const p of r.schedule || []) {
+      if (Types.ObjectId.isValid(idOf(p.subject))) subIds.add(idOf(p.subject));
+      if (Types.ObjectId.isValid(idOf(p.teacher))) teacherIds.add(idOf(p.teacher));
+    }
+    const [subs, teachers] = await Promise.all([
+      subIds.size ? (await this.subjectModelOf()).find({ _id: { $in: [...subIds].map((i) => new Types.ObjectId(i)) } }).select('name code').lean() : [],
+      teacherIds.size ? (await this.teacherModelOf()).find({ _id: { $in: [...teacherIds].map((i) => new Types.ObjectId(i)) } }).select('firstName lastName').lean() : [],
+    ]);
+    const sMap = new Map((subs as any[]).map((x) => [String(x._id), x]));
+    const tMap = new Map((teachers as any[]).map((x) => [String(x._id), x]));
+    for (const r of rows) for (const p of r.schedule || []) {
+      const sub = sMap.get(idOf(p.subject));
+      const t = tMap.get(idOf(p.teacher));
+      if (sub) { p.subject = { _id: sub._id, name: sub.name, code: sub.code }; p.subjectName = sub.name; }
+      if (t) { p.teacher = { _id: t._id, firstName: t.firstName, lastName: t.lastName }; p.teacherName = `${t.firstName || ''} ${t.lastName || ''}`.trim(); }
+    }
+    return rows;
+  }
+
   async findByClass(classId: string, section: string, academicYearId: string) {
-    const timetable = await this.timetableModel
+    const timetable = await (await this.timetableModelOf())
       .findOne({
         class: new Types.ObjectId(classId),
         section,
@@ -327,7 +384,7 @@ export class TimetableService {
       throw new NotFoundException('Timetable not found for this class');
     }
 
-    return timetable;
+    return (await this.withPeriodNames([timetable]))[0];
   }
 
   private async findTeacherScheduleConflicts(
@@ -568,7 +625,7 @@ export class TimetableService {
   }
 
   async delete(id: string, schoolId: string) {
-    const timetable = await this.timetableModel.findOne({
+    const timetable = await (await this.timetableModelOf()).findOne({
       _id: new Types.ObjectId(id),
       school: new Types.ObjectId(schoolId),
     });
@@ -577,7 +634,7 @@ export class TimetableService {
       throw new NotFoundException('Timetable not found');
     }
 
-    await this.timetableModel.findByIdAndDelete(id);
+    await (await this.timetableModelOf()).findByIdAndDelete(id);
 
     return { message: 'Timetable deleted successfully' };
   }
@@ -588,7 +645,7 @@ export class TimetableService {
     periodDto: AddPeriodDto,
   ) {
     try {
-      const timetable = await this.timetableModel.findById(
+      const timetable = await (await this.timetableModelOf()).findById(
         new Types.ObjectId(timetableId),
       );
 
@@ -616,7 +673,7 @@ export class TimetableService {
       timetable.schedule.push(newPeriod as any);
       await timetable.save();
 
-      return await this.timetableModel
+      return await (await this.timetableModelOf())
         .findById(timetableId)
         .populate('schedule.subject', 'name code')
         .populate('schedule.teacher', 'firstName lastName email')
@@ -636,7 +693,7 @@ export class TimetableService {
     periodDto: AddPeriodDto,
   ) {
     try {
-      const timetable = await this.timetableModel.findById(
+      const timetable = await (await this.timetableModelOf()).findById(
         new Types.ObjectId(timetableId),
       );
 
@@ -672,7 +729,7 @@ export class TimetableService {
       timetable.schedule[periodIndex] = updatedPeriod as any;
       await timetable.save();
 
-      return await this.timetableModel
+      return await (await this.timetableModelOf())
         .findById(timetableId)
         .populate('schedule.subject', 'name code')
         .populate('schedule.teacher', 'firstName lastName email')
@@ -689,7 +746,7 @@ export class TimetableService {
 
   async removePeriod(timetableId: string, day: DayOfWeek, periodIndex: number) {
     try {
-      const timetable = await this.timetableModel.findById(
+      const timetable = await (await this.timetableModelOf()).findById(
         new Types.ObjectId(timetableId),
       );
 
@@ -708,7 +765,7 @@ export class TimetableService {
       timetable.schedule.splice(periodIndex, 1);
       await timetable.save();
 
-      return await this.timetableModel
+      return await (await this.timetableModelOf())
         .findById(timetableId)
         .populate('schedule.subject', 'name code')
         .populate('schedule.teacher', 'firstName lastName email')
@@ -724,7 +781,7 @@ export class TimetableService {
   }
 
   async getTeacherTimetable(teacherId: string, academicYearId: string) {
-    const timetables = await this.timetableModel
+    const timetables = await (await this.timetableModelOf())
       .find({
         'schedule.teacher': new Types.ObjectId(teacherId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -735,10 +792,11 @@ export class TimetableService {
       .populate('schedule.subject', 'name code')
       .exec();
 
-    const teacherSchedule = timetables.flatMap((timetable) => {
+    const named = await this.withPeriodNames(timetables);
+    const teacherSchedule = named.flatMap((timetable: any) => {
       return timetable.schedule
-        .filter((period) => period.teacher?.toString() === teacherId.toString())
-        .map((period) => ({
+        .filter((period: any) => String(period.teacher?._id || period.teacher || '') === teacherId.toString())
+        .map((period: any) => ({
           timetableId: timetable._id,
           class: timetable.class,
           section: timetable.section,
@@ -746,6 +804,7 @@ export class TimetableService {
           periodNumber: period.periodNumber,
           periodType: period.periodType,
           subject: period.subject,
+          subjectName: period.subjectName || '',
           startTime: period.startTime,
           endTime: period.endTime,
           room: period.room,
@@ -762,7 +821,7 @@ export class TimetableService {
   }
 
   async checkConflicts(timetableId: string) {
-    const timetable = await this.timetableModel.findById(
+    const timetable = await (await this.timetableModelOf()).findById(
       new Types.ObjectId(timetableId),
     );
 
@@ -774,7 +833,7 @@ export class TimetableService {
 
     for (const period of timetable.schedule) {
       if (period.teacher) {
-        const teacherConflicts = await this.timetableModel
+        const teacherConflicts = await (await this.timetableModelOf())
           .find({
             _id: { $ne: timetable._id },
             school: timetable.school,
@@ -813,7 +872,7 @@ export class TimetableService {
       }
 
       if (period.room) {
-        const roomConflicts = await this.timetableModel
+        const roomConflicts = await (await this.timetableModelOf())
           .find({
             _id: { $ne: timetable._id },
             school: timetable.school,
@@ -866,7 +925,7 @@ export class TimetableService {
   ) {
     const [startTime, endTime] = periodTime.split('-').map((t) => t.trim());
 
-    const allTeachers = await this.teacherModel
+    const allTeachers = await (await this.teacherModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         status: 'active',
@@ -874,7 +933,7 @@ export class TimetableService {
       .select('firstName lastName email employeeId')
       .exec();
 
-    const busyTeachers = await this.timetableModel
+    const busyTeachers = await (await this.timetableModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         isActive: true,
@@ -920,7 +979,7 @@ export class TimetableService {
   ) {
     const [startTime, endTime] = periodTime.split('-').map((t) => t.trim());
 
-    const allTimetables = await this.timetableModel
+    const allTimetables = await (await this.timetableModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         isActive: true,

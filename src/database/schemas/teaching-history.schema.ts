@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type TeachingHistoryDocument = TeachingHistory & Document;
 
@@ -10,10 +10,10 @@ export type TeachingHistoryDocument = TeachingHistory & Document;
  */
 @Schema({ timestamps: true, collection: 'teaching_history' })
 export class TeachingHistory {
-  @Prop({ type: Types.ObjectId, ref: 'Teacher', required: true }) teacher: Types.ObjectId;
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true }) class: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Teacher', required: true }) teacher: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true }) class: Types.ObjectId;
   @Prop({ default: '' }) section: string;
-  @Prop({ type: Types.ObjectId, ref: 'Subject', required: true }) subject: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subject', required: true }) subject: Types.ObjectId;
   @Prop({ required: true }) from: Date;
   @Prop({ type: Date, default: null }) to: Date | null;
 }

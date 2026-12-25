@@ -1,3 +1,4 @@
+import { currentSchoolCode } from '../../database/tenant-context';
 import { StudentStatus } from '../../common/enums/student-status.enum';
 import { applyRulesToFee, rulesForBill, statusFor, AdjustmentRule } from './fee-adjustments.util';
 import {
@@ -33,6 +34,7 @@ import { UpdateFeeDto } from './dto/update-fee.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { ApplyFineDto } from './dto/apply-fine.dto';
+import { FeeLateService } from './fee-late.service';
 import { GenerateFeesDto } from './dto/generate-fees.dto';
 import { QueryFeeDto } from './dto/query-fee.dto';
 import { CreateFeeStructureDto, FeeComponentDto, UpdateFeeStructureDto } from './dto/fee-structure.dto';
@@ -43,6 +45,8 @@ import {
   getFeeStructureStartingAmount,
   resolveFeeComponentPricing,
 } from './fee-pricing.utils';
+import { createHash } from 'crypto';
+import { SchoolCacheInterceptor } from '../../common/interceptors/school-cache.interceptor';
 
 @Injectable()
 export class FeesService {
@@ -55,11 +59,38 @@ export class FeesService {
     @InjectModel(AcademicYear.name)
     private academicYearModel: Model<AcademicYearDocument>,
     private tenantDatabaseService: TenantDatabaseService,
+    private readonly lateFees: FeeLateService,
   ) {}
+
+  /** Class model of the signed-in school (falls back to the main database). */
+  private async classModelOf(): Promise<Model<ClassDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ClassDocument>(code, 'Class') : this.classModel;
+  }
+
+  /** AcademicYear model of the signed-in school (falls back to the main database). */
+  private async academicYearModelOf(): Promise<Model<AcademicYearDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(code, 'AcademicYear') : this.academicYearModel;
+  }
+
+
+  /** Fee model of the signed-in school (falls back to the main database). */
+  private async feeModelOf(): Promise<Model<FeeDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<FeeDocument>(code, 'Fee') : this.feeModel;
+  }
+
+  /** Student model of the signed-in school (falls back to the main database). */
+  private async studentModelOf(): Promise<Model<StudentDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<StudentDocument>(code, 'Student') : this.studentModel;
+  }
+
 
   async create(createFeeDto: CreateFeeDto, schoolId: string) {
     try {
-      const existingFee = await this.feeModel.findOne({
+      const existingFee = await (await this.feeModelOf()).findOne({
         school: new Types.ObjectId(schoolId),
         student: new Types.ObjectId(createFeeDto.student),
         month: createFeeDto.month,
@@ -98,7 +129,7 @@ export class FeesService {
         status: FeeStatus.PENDING,
       };
 
-      const newFee = new this.feeModel(feeData);
+      const newFee = new (await this.feeModelOf())(feeData);
       await newFee.save();
 
       return newFee;
@@ -115,7 +146,7 @@ export class FeesService {
     schoolId: string,
   ) {
     try {
-      const classData = await this.classModel
+      const classData = await (await this.classModelOf())
         .findOne({
           _id: new Types.ObjectId(generateFeesDto.classId),
           school: new Types.ObjectId(schoolId),
@@ -132,7 +163,7 @@ export class FeesService {
         );
       }
 
-      const students = await this.studentModel
+      const students = await (await this.studentModelOf())
         .find({
           currentClass: new Types.ObjectId(generateFeesDto.classId),
           school: new Types.ObjectId(schoolId),
@@ -143,7 +174,7 @@ export class FeesService {
         throw new BadRequestException('No students found in this class');
       }
 
-      const currentAcademicYear = await this.academicYearModel
+      const currentAcademicYear = await (await this.academicYearModelOf())
         .findOne({
           school: new Types.ObjectId(schoolId),
           isCurrent: true,
@@ -159,7 +190,7 @@ export class FeesService {
 
       for (const student of students) {
         try {
-          const existingFee = await this.feeModel.findOne({
+          const existingFee = await (await this.feeModelOf()).findOne({
             school: new Types.ObjectId(schoolId),
             student: student._id,
             month: generateFeesDto.month,
@@ -253,7 +284,7 @@ export class FeesService {
             0,
           );
 
-          const newFee = new this.feeModel({
+          const newFee = new (await this.feeModelOf())({
             school: new Types.ObjectId(schoolId),
             academicYear: currentAcademicYear._id,
             student: student._id,
@@ -306,6 +337,8 @@ export class FeesService {
 
   /** Mark unpaid bills whose due date has passed as overdue (at most every 10 minutes per school unless forced). */
   async markOverdue(schoolCode: string, force = false): Promise<number> {
+    // late fees from the school's own fee plans (has its own 10-minute pace)
+    await this.lateFees.applyLateFees(schoolCode, force).catch(e => this.logger?.warn?.(`late fees: ${e?.message}`));
     const last = this.overdueCheckedAt.get(schoolCode) || 0;
     if (!force && Date.now() - last < 10 * 60 * 1000) return 0;
     this.overdueCheckedAt.set(schoolCode, Date.now());
@@ -353,13 +386,23 @@ export class FeesService {
       filter.academicYear = new Types.ObjectId(academicYearId);
     }
 
-    if (status) {
+    if (status === 'late') {
+      // same rule as the home dashboard: due date passed and money still owed
+      filter.status = { $in: [FeeStatus.PENDING, FeeStatus.PARTIAL, FeeStatus.OVERDUE] };
+      filter.dueDate = { ...(filter.dueDate || {}), $lt: new Date(new Date().setHours(0, 0, 0, 0)) };
+      filter.balanceAmount = { $gt: 0 };
+    } else if (status) {
       filter.status = status;
     }
 
     if (periodType) {
       filter.periodType = periodType;
     }
+
+    // one fee plan, or the bills that were not made from a plan
+    const plan = (query as any).feeStructure;
+    if (plan === 'none') filter.feeStructure = { $in: [null] };
+    else if (plan && Types.ObjectId.isValid(plan)) filter.feeStructure = new Types.ObjectId(plan);
 
     if (month !== undefined) {
       filter.month = month;
@@ -387,22 +430,25 @@ export class FeesService {
       filter.student = { $in: students.map((s) => s._id) };
     }
 
+    // the count and money totals are the same for every page of this filter: worked out once and shared
+    const filterKey = createHash('sha1').update(JSON.stringify(filter)).digest('hex');
     const [fees, total] = await Promise.all([
       FeeModel
         .find(filter)
         .populate('student', 'firstName lastName admissionNumber rollNumber currentClass currentSection')
         .populate('academicYear', 'name year')
+        .populate('feeStructure', 'name billingCycle lateFeePenalty lateFeeType lateFeeRepeat gracePeriodDays')
         .sort({ year: -1, month: -1, dueDate: -1 })
         .skip(skip)
         .limit(limit)
         .exec(),
-      FeeModel.countDocuments(filter),
+      SchoolCacheInterceptor.remember(schoolCode, `fees-count|${filterKey}`, () => FeeModel.countDocuments(filter).exec()),
     ]);
 
     // Totals for everything that matches the filter (not just this page)
     const now = new Date();
     const open = { $in: ['$status', [FeeStatus.PENDING, FeeStatus.PARTIAL, FeeStatus.OVERDUE]] };
-    const [agg] = await FeeModel.aggregate([
+    const [agg] = await SchoolCacheInterceptor.remember(schoolCode, `fees-totals|${filterKey}`, () => FeeModel.aggregate([
       { $match: filter },
       { $group: {
         _id: null,
@@ -411,7 +457,7 @@ export class FeesService {
         pending: { $sum: { $cond: [{ $and: [open, { $gte: ['$dueDate', now] }] }, '$balanceAmount', 0] } },
         overdue: { $sum: { $cond: [{ $and: [open, { $lt: ['$dueDate', now] }] }, '$balanceAmount', 0] } },
       } },
-    ]);
+    ]).exec());
     const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
     return {
@@ -451,7 +497,7 @@ export class FeesService {
     const studentId = new Types.ObjectId(profileId);
 
     // Get fee model (tenant-aware if needed)
-    let feeModel = this.feeModel;
+    let feeModel = (await this.feeModelOf());
     if (schoolCode) {
       try {
         feeModel = await this.tenantDatabaseService.getTenantModel<FeeDocument>(
@@ -514,7 +560,7 @@ export class FeesService {
     // Each school's bills live in that school's own database
     const Model: any = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
-      : this.feeModel;
+      : (await this.feeModelOf());
     const fee = await Model
       .findOne(schoolCode ? { _id: new Types.ObjectId(id) } : {
         _id: new Types.ObjectId(id),
@@ -542,7 +588,7 @@ export class FeesService {
       throw new BadRequestException('Invalid student or academic year ID');
     }
 
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         student: new Types.ObjectId(studentId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -559,7 +605,7 @@ export class FeesService {
       throw new BadRequestException('Invalid fee ID');
     }
 
-    const existingFee = await this.feeModel.findOne({
+    const existingFee = await (await this.feeModelOf()).findOne({
       _id: new Types.ObjectId(id),
       school: new Types.ObjectId(schoolId),
     });
@@ -604,7 +650,7 @@ export class FeesService {
       updateData.academicYear = new Types.ObjectId(updateFeeDto.academicYear);
     }
 
-    const updatedFee = await this.feeModel
+    const updatedFee = await (await this.feeModelOf())
       .findByIdAndUpdate(id, updateData, { new: true })
       .populate('student', 'firstName lastName admissionNumber')
       .populate('academicYear', 'name year')
@@ -663,8 +709,9 @@ export class FeesService {
       remarks: paymentDto.remarks || '',
     };
 
+    const paidBefore = fee.paidAmount;
     fee.payments.push(payment);
-    fee.paidAmount = Math.round((fee.paidAmount + paymentDto.amount) * 100) / 100;
+    fee.paidAmount = Math.round(((Number(fee.paidAmount) || 0) + paymentDto.amount) * 100) / 100;
     fee.balanceAmount = Math.max(0, Math.round((fee.netAmount - fee.paidAmount) * 100) / 100);
 
     if (fee.balanceAmount === 0) {
@@ -673,7 +720,14 @@ export class FeesService {
       fee.status = FeeStatus.PARTIAL;
     }
 
-    await fee.save();
+    // only write if nobody else paid this bill since we read it (two people at the same moment)
+    const saved = await FeeModel.updateOne(
+      { _id: fee._id, paidAmount: paidBefore == null ? { $in: [null, 0] } : paidBefore },
+      { $push: { payments: payment }, $set: { paidAmount: fee.paidAmount, balanceAmount: fee.balanceAmount, status: fee.status } },
+    );
+    if (!saved.modifiedCount) {
+      throw new ConflictException('Someone else just took a payment for this bill. Please open it again and check before paying.');
+    }
 
     return {
       fee,
@@ -686,7 +740,7 @@ export class FeesService {
     if (!Types.ObjectId.isValid(feeId)) throw new BadRequestException('Invalid fee ID');
     const FeeModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
-      : this.feeModel;
+      : (await this.feeModelOf());
     const fee: any = await FeeModel.findById(feeId).exec();
     if (!fee) throw new NotFoundException('Fee not found');
     return fee;
@@ -761,7 +815,7 @@ export class FeesService {
       throw new BadRequestException('Invalid student ID');
     }
 
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         student: new Types.ObjectId(studentId),
         'payments.0': { $exists: true },
@@ -794,7 +848,7 @@ export class FeesService {
     };
 
     if (query.classId) {
-      const students = await this.studentModel
+      const students = await (await this.studentModelOf())
         .find({
           currentClass: new Types.ObjectId(query.classId),
           school: new Types.ObjectId(schoolId),
@@ -810,7 +864,7 @@ export class FeesService {
     const skip = (page - 1) * limit;
 
     const [fees, total] = await Promise.all([
-      this.feeModel
+      (await this.feeModelOf())
         .find(filter)
         .populate('student', 'firstName lastName admissionNumber rollNumber')
         .populate('academicYear', 'name year')
@@ -818,7 +872,7 @@ export class FeesService {
         .skip(skip)
         .limit(limit)
         .exec(),
-      this.feeModel.countDocuments(filter),
+      (await this.feeModelOf()).countDocuments(filter),
     ]);
 
     return {
@@ -834,7 +888,7 @@ export class FeesService {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         status: {
@@ -873,7 +927,7 @@ export class FeesService {
     };
 
     if (classId) {
-      const students = await this.studentModel
+      const students = await (await this.studentModelOf())
         .find({
           currentClass: new Types.ObjectId(classId),
           school: new Types.ObjectId(schoolId),
@@ -884,7 +938,7 @@ export class FeesService {
       filter.student = { $in: students.map((s) => s._id) };
     }
 
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find(filter)
       .populate(
         'student',
@@ -931,7 +985,7 @@ export class FeesService {
       filter.year = year;
     }
 
-    const fees = await this.feeModel.find(filter).exec();
+    const fees = await (await this.feeModelOf()).find(filter).exec();
 
     const totalExpected = fees.reduce((sum, fee) => sum + fee.netAmount, 0);
     const totalCollected = fees.reduce((sum, fee) => sum + fee.paidAmount, 0);
@@ -957,7 +1011,7 @@ export class FeesService {
   }
 
   async getCollectionReport(schoolId: string, startDate: Date, endDate: Date) {
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         'payments.date': {
@@ -1013,12 +1067,12 @@ export class FeesService {
       throw new BadRequestException('Invalid student or academic year ID');
     }
 
-    const student = await this.studentModel.findById(studentId).exec();
+    const student = await (await this.studentModelOf()).findById(studentId).exec();
     if (!student) {
       throw new NotFoundException('Student not found');
     }
 
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         student: new Types.ObjectId(studentId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -1066,29 +1120,37 @@ export class FeesService {
     return this.generateReceiptNumber(schoolCode);
   }
 
+  /**
+   * Next receipt number for today: FEE-YYYYMMDD-0001, -0002 …
+   * Taken from an atomic counter in the school's database, so two payments at the same
+   * moment can never get the same number. The first time a day's counter is used it starts
+   * after the highest receipt already issued that day.
+   */
   private async generateReceiptNumber(schoolCode?: string): Promise<string> {
-    const today = new Date();
-    const dateStr = today.toISOString().split('T')[0].replace(/-/g, '');
+    const dateStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
     const Model: any = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
-      : this.feeModel;
-
-    const lastReceipt = await Model
-      .findOne({
-        'payments.receiptNumber': { $regex: `^FEE-${dateStr}` },
-      })
-      .sort({ 'payments.date': -1 })
-      .exec();
-
-    let sequence = 1;
-    if (lastReceipt && lastReceipt.payments.length > 0) {
-      const lastReceiptNumber =
-        lastReceipt.payments[lastReceipt.payments.length - 1].receiptNumber;
-      const lastSequence = parseInt(lastReceiptNumber.split('-').pop() || '0');
-      sequence = lastSequence + 1;
+      : (await this.feeModelOf());
+    const counters = Model.db.collection('counters');
+    const key = `receipt-${dateStr}`;
+    if (!(await counters.findOne({ _id: key }))) {
+      const prefix = `^FEE-${dateStr}-`;
+      const [top] = await Model.aggregate([
+        { $match: { 'payments.receiptNumber': { $regex: prefix } } },
+        { $unwind: '$payments' },
+        { $match: { 'payments.receiptNumber': { $regex: prefix } } },
+        { $group: { _id: null, last: { $max: '$payments.receiptNumber' } } },
+      ]);
+      const already = top?.last ? parseInt(String(top.last).split('-').pop() || '0', 10) || 0 : 0;
+      try {
+        await counters.updateOne({ _id: key }, { $max: { seq: already } }, { upsert: true });
+      } catch (e: any) {
+        if (e?.code !== 11000) throw e; // another payment created it at the same moment
+      }
     }
-
-    return `FEE-${dateStr}-${sequence.toString().padStart(4, '0')}`;
+    const r = await counters.findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { returnDocument: 'after', upsert: true });
+    const seq = (r?.value ?? r)?.seq ?? 1;
+    return `FEE-${dateStr}-${String(seq).padStart(4, '0')}`;
   }
 
   // =====================================================
@@ -1122,7 +1184,10 @@ export class FeesService {
       totalAmount,
       dueDays: dto.dueDays || [10],
       lateFeePenalty: dto.lateFeePenalty || 0,
-      gracePeriodDays: dto.gracePeriodDays || 5,
+      lateFeeType: (dto as any).lateFeeType || 'percent',
+      lateFeeRepeat: (dto as any).lateFeeRepeat || 'once',
+      lateFeeMax: (dto as any).lateFeeMax || 0,
+      gracePeriodDays: dto.gracePeriodDays ?? 5,
       description: dto.description,
       isActive: true,
       createdBy: new Types.ObjectId(userId),

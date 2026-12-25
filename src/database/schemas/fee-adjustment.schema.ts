@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type FeeAdjustmentDocument = FeeAdjustment & Document;
 
@@ -16,10 +16,10 @@ export enum FeeAdjustmentKind {
  */
 @Schema({ timestamps: true, collection: 'fee_adjustments' })
 export class FeeAdjustment {
-  @Prop({ type: Types.ObjectId, ref: 'Student', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Student', required: true, index: true })
   student: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
   @Prop({ type: String, enum: FeeAdjustmentKind, required: true })
@@ -51,7 +51,7 @@ export class FeeAdjustment {
   endDate?: Date;
 
   /** For 'once': the bill it was used on */
-  @Prop({ type: Types.ObjectId, ref: 'Fee' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Fee' })
   usedOnFee?: Types.ObjectId;
 
   @Prop({ default: true })
@@ -64,7 +64,7 @@ export class FeeAdjustment {
   @Prop()
   note?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   createdBy?: Types.ObjectId;
 }
 

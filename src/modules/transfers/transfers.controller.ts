@@ -1,229 +1,73 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Param,
-  Patch,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiParam,
-} from '@nestjs/swagger';
-import { TransfersService } from './transfers.service';
-import { TransferOutDto } from './dto/transfer-out.dto';
-import { TransferInDto } from './dto/transfer-in.dto';
-import { QueryTransferDto } from './dto/query-transfer.dto';
-import { CompleteTransferInDto } from './dto/complete-transfer-in.dto';
-import { UpdateDocumentsDto } from './dto/update-documents.dto';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags, OmitType, PartialType } from '@nestjs/swagger';
+import { TransfersService, TransferActor } from './transfers.service';
+import { CancelTransferDto, CompleteTransferDto, CreateTransferDto, QueryTransfersDto } from './dto/transfer.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
+class UpdateTransferDto extends PartialType(OmitType(CreateTransferDto, ['studentId'] as const)) {}
+
+/**
+ * Transfers: a student leaving for another school.
+ * start (pending, still in class) → complete (leaves class, certificate number) or cancel.
+ */
 @ApiTags('Transfers')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('transfers')
 export class TransfersController {
-  constructor(private readonly transfersService: TransfersService) {}
+  constructor(private readonly transfers: TransfersService) {}
 
-  @Post()
-  @RequirePermissions('transfer:create')
-  @ApiOperation({ summary: 'Initiate a transfer (auto-detects in/out from fields)' })
-  @ApiResponse({ status: 201, description: 'Transfer initiated successfully' })
-  async initiateTransfer(
-    @Body() transferDto: TransferOutDto,
-    @CurrentUser('id') userId: string,
-    @CurrentUser('schoolCode') schoolCode: string,
-  ) {
-    // Default transferDate to today if not provided
-    if (!transferDto.transferDate) {
-      transferDto.transferDate = new Date().toISOString().split('T')[0];
-    }
-    if (!transferDto.reason) {
-      transferDto.reason = 'Transfer requested';
-    }
-    // Map toSchool string as externalSchoolName if not a MongoId
-    if (transferDto.toSchool && !/^[0-9a-fA-F]{24}$/.test(transferDto.toSchool)) {
-      transferDto.externalSchoolName = transferDto.toSchool;
-      transferDto.toSchool = undefined;
-    }
-    return this.transfersService.initiateTransferOut(transferDto, userId, schoolCode);
-  }
-
-  @Post('out')
-  @RequirePermissions('transfer:create')
-  @ApiOperation({ summary: 'Initiate transfer out for a student' })
-  @ApiResponse({
-    status: 201,
-    description: 'Transfer out initiated successfully',
-  })
-  @ApiResponse({ status: 400, description: 'Bad request' })
-  @ApiResponse({ status: 404, description: 'Student or school not found' })
-  @ApiResponse({
-    status: 409,
-    description: 'Student already has a pending transfer',
-  })
-  async initiateTransferOut(
-    @Body() transferOutDto: TransferOutDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.transfersService.initiateTransferOut(transferOutDto, userId);
-  }
-
-  @Post(':id/complete-out')
-  @RequirePermissions('transfer:approve')
-  @ApiOperation({ summary: 'Complete transfer out and generate TC' })
-  @ApiParam({ name: 'id', description: 'Transfer ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Transfer out completed successfully',
-  })
-  @ApiResponse({ status: 400, description: 'Bad request' })
-  @ApiResponse({ status: 404, description: 'Transfer not found' })
-  @ApiResponse({ status: 409, description: 'Transfer already completed' })
-  async completeTransferOut(
-    @Param('id') id: string,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.transfersService.completeTransferOut(id, userId);
-  }
-
-  @Post('in')
-  @RequirePermissions('transfer:create')
-  @ApiOperation({ summary: 'Initiate transfer in for a student' })
-  @ApiResponse({
-    status: 201,
-    description: 'Transfer in initiated successfully',
-  })
-  @ApiResponse({ status: 400, description: 'Bad request' })
-  @ApiResponse({ status: 404, description: 'Student or school not found' })
-  @ApiResponse({
-    status: 409,
-    description: 'Student already has a pending transfer',
-  })
-  async initiateTransferIn(
-    @Body() transferInDto: TransferInDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.transfersService.initiateTransferIn(transferInDto, userId);
-  }
-
-  @Post(':id/complete-in')
-  @RequirePermissions('transfer:approve')
-  @ApiOperation({ summary: 'Complete transfer in for a student' })
-  @ApiParam({ name: 'id', description: 'Transfer ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Transfer in completed successfully',
-  })
-  @ApiResponse({ status: 400, description: 'Bad request' })
-  @ApiResponse({ status: 404, description: 'Transfer not found' })
-  @ApiResponse({ status: 409, description: 'Transfer already completed' })
-  async completeTransferIn(
-    @Param('id') id: string,
-    @Body() studentData: CompleteTransferInDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.transfersService.completeTransferIn(id, studentData, userId);
-  }
-
-  @Post(':id/cancel')
-  @RequirePermissions('transfer:update')
-  @ApiOperation({ summary: 'Cancel a transfer request' })
-  @ApiParam({ name: 'id', description: 'Transfer ID' })
-  @ApiResponse({ status: 200, description: 'Transfer cancelled successfully' })
-  @ApiResponse({ status: 400, description: 'Cannot cancel completed transfer' })
-  @ApiResponse({ status: 404, description: 'Transfer not found' })
-  @ApiResponse({ status: 409, description: 'Transfer already cancelled' })
-  async cancelTransfer(
-    @Param('id') id: string,
-    @Body('reason') reason: string,
-    @CurrentUser('schoolCode') schoolCode: string,
-  ) {
-    return this.transfersService.cancelTransfer(id, reason, schoolCode);
+  private actor(u: any): TransferActor {
+    return { code: u?.schoolCode, schoolId: u?.school, userId: u?.id || u?._id || u?.sub };
   }
 
   @Get()
   @RequirePermissions('transfer:view')
-  @ApiOperation({ summary: 'Get transfers with filters and pagination' })
-  @ApiResponse({ status: 200, description: 'Transfers retrieved successfully' })
-  async getTransfers(
-    @CurrentUser('schoolCode') schoolCode: string,
-    @Query() query: QueryTransferDto,
-  ) {
-    return this.transfersService.getTransfersBySchool(
-      schoolCode,
-      query.type,
-      query.status,
-      query.page || 1,
-      query.limit || 20,
-    );
+  @ApiOperation({ summary: 'List transfers with counts by status' })
+  list(@Query() q: QueryTransfersDto, @CurrentUser() u: any) {
+    return this.transfers.findAll(q, this.actor(u));
   }
 
-  @Get('student/:studentId/history')
-  @RequirePermissions('transfer:view')
-  @ApiOperation({ summary: 'Get transfer history for a student' })
-  @ApiParam({ name: 'studentId', description: 'Student ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Transfer history retrieved successfully',
-  })
-  @ApiResponse({ status: 404, description: 'Student not found' })
-  async getStudentTransferHistory(@Param('studentId') studentId: string) {
-    return this.transfersService.getStudentTransferHistory(studentId);
+  @Post()
+  @RequirePermissions('transfer:create')
+  @ApiOperation({ summary: 'Start a transfer (student stays in class until it is completed)' })
+  create(@Body() dto: CreateTransferDto, @CurrentUser() u: any) {
+    return this.transfers.create(dto, this.actor(u));
   }
 
   @Get(':id')
   @RequirePermissions('transfer:view')
-  @ApiOperation({ summary: 'Get transfer details by ID' })
-  @ApiParam({ name: 'id', description: 'Transfer ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Transfer details retrieved successfully',
-  })
-  @ApiResponse({ status: 404, description: 'Transfer not found' })
-  async getTransferById(@Param('id') id: string) {
-    return this.transfersService.getTransferById(id);
+  one(@Param('id') id: string, @CurrentUser() u: any) {
+    return this.transfers.findOne(id, this.actor(u));
+  }
+
+  @Patch(':id')
+  @RequirePermissions('transfer:update')
+  @ApiOperation({ summary: 'Change a waiting transfer' })
+  update(@Param('id') id: string, @Body() dto: UpdateTransferDto, @CurrentUser() u: any) {
+    return this.transfers.update(id, dto, this.actor(u));
+  }
+
+  @Post(':id/complete')
+  @RequirePermissions('transfer:update', 'transfer:approve')
+  @ApiOperation({ summary: 'Complete: the student leaves and the certificate number is issued' })
+  complete(@Param('id') id: string, @Body() dto: CompleteTransferDto, @CurrentUser() u: any) {
+    return this.transfers.complete(id, dto, this.actor(u));
+  }
+
+  @Post(':id/cancel')
+  @RequirePermissions('transfer:update')
+  cancel(@Param('id') id: string, @Body() dto: CancelTransferDto, @CurrentUser() u: any) {
+    return this.transfers.cancel(id, dto, this.actor(u));
   }
 
   @Get(':id/certificate')
   @RequirePermissions('transfer:view')
-  @ApiOperation({ summary: 'Generate transfer certificate details' })
-  @ApiParam({ name: 'id', description: 'Transfer ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Transfer certificate generated successfully',
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'Certificate only available for completed transfer out',
-  })
-  @ApiResponse({ status: 404, description: 'Transfer not found' })
-  async generateTransferCertificate(@Param('id') id: string) {
-    return this.transfersService.generateTransferCertificate(id);
-  }
-
-  @Patch(':id/documents')
-  @RequirePermissions('transfer:update')
-  @ApiOperation({ summary: 'Update transfer documents' })
-  @ApiParam({ name: 'id', description: 'Transfer ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Transfer documents updated successfully',
-  })
-  @ApiResponse({ status: 404, description: 'Transfer not found' })
-  async updateTransferDocuments(
-    @Param('id') id: string,
-    @Body() documents: UpdateDocumentsDto,
-  ) {
-    return this.transfersService.updateTransferDocuments(id, documents);
+  @ApiOperation({ summary: 'Details printed on the transfer certificate' })
+  certificate(@Param('id') id: string, @CurrentUser() u: any) {
+    return this.transfers.certificate(id, this.actor(u));
   }
 }
-

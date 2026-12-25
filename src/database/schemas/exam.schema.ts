@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import {
   AssessmentComponent,
   AssessmentComponentSchema,
@@ -12,7 +12,7 @@ export type ExamDocument = Exam & Document;
 export class ExamScheduleItem {
   declare _id: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop({ type: String }) // Denormalized class name for display
@@ -21,7 +21,7 @@ export class ExamScheduleItem {
   @Prop({ type: String }) // Optional - if null, applies to all sections of the class
   section?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Subject', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subject', required: true })
   subject: Types.ObjectId;
 
   @Prop({ type: String }) // Denormalized subject name for display
@@ -62,10 +62,10 @@ export const ExamScheduleItemSchema = SchemaFactory.createForClass(ExamScheduleI
 
 @Schema({ timestamps: true })
 export class Exam {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
   @Prop({ required: true })
@@ -80,7 +80,7 @@ export class Exam {
   @Prop({ required: true })
   endDate: Date;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Class' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Class' }] })
   classes: Types.ObjectId[];
 
   // Sections - if empty, exam applies to all sections of assigned classes

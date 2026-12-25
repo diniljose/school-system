@@ -6,6 +6,7 @@ import { BillingCycle, FeeComponentPricingType } from '../../database/schemas/fe
 import { FeesService } from './fees.service';
 import { FeeComponentDto } from './dto/fee-structure.dto';
 import { BulkCreateFeeStructuresDto, BulkGenerateFeesDto, CopyFeeYearDto } from './dto/fee-setup.dto';
+import { SchoolCacheInterceptor } from '../../common/interceptors/school-cache.interceptor';
 
 export interface ClassResult {
   classId: string;
@@ -188,6 +189,15 @@ export class FeeSetupService {
 
   /** Hourly job: bill every active plan of the running academic year(s) of one school. */
   async autoBillSchool(schoolCode: string, now = new Date()) {
+    try {
+      return await this.autoBillSchoolNow(schoolCode, now);
+    } finally {
+      // new bills or late marks: shared totals start over (in every server process)
+      await SchoolCacheInterceptor.clear(schoolCode, (await this.models(schoolCode).catch(() => null as any))?.Structure?.db);
+    }
+  }
+
+  private async autoBillSchoolNow(schoolCode: string, now: Date) {
     try { await this.fees.markOverdue?.(schoolCode, true); } catch { /* not critical */ }
     const { Structure, Year } = await this.models(schoolCode);
     const years = await Year.find({
@@ -252,12 +262,14 @@ export class FeeSetupService {
           structure = await this.fees.updateFeeStructure(String(prior._id), {
             name, billingCycle: dto.billingCycle, components, dueDays: [dto.dueDay || 10],
             lateFeePenalty: dto.lateFeePenalty ?? 0, gracePeriodDays: dto.gracePeriodDays ?? 5, description: dto.description,
+            lateFeeType: dto.lateFeeType || 'percent', lateFeeRepeat: dto.lateFeeRepeat || 'once', lateFeeMax: dto.lateFeeMax || 0,
           } as any, schoolCode);
           results.push({ classId, className, structureId: String(structure._id), action: 'updated' });
         } else {
           structure = await this.fees.createFeeStructure({
             academicYear: dto.academicYear, class: classId, name, billingCycle: dto.billingCycle, components,
             dueDays: [dto.dueDay || 10], lateFeePenalty: dto.lateFeePenalty ?? 0, gracePeriodDays: dto.gracePeriodDays ?? 5,
+            lateFeeType: dto.lateFeeType || 'percent', lateFeeRepeat: dto.lateFeeRepeat || 'once', lateFeeMax: dto.lateFeeMax || 0,
             description: dto.description,
           } as any, schoolCode, userId);
           results.push({ classId, className, structureId: String(structure._id), action: 'created' });
@@ -361,6 +373,7 @@ export class FeeSetupService {
         const base = {
           name, billingCycle: s.billingCycle, splitOption: s.splitOption, components, dueDays: s.dueDays?.length ? s.dueDays : [10],
           lateFeePenalty: s.lateFeePenalty || 0, gracePeriodDays: s.gracePeriodDays ?? 5, description: s.description,
+          lateFeeType: s.lateFeeType || 'percent', lateFeeRepeat: s.lateFeeRepeat || 'once', lateFeeMax: s.lateFeeMax || 0,
         };
         if (prior) {
           await this.fees.updateFeeStructure(String(prior._id), base as any, schoolCode);

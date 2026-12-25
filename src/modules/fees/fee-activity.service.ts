@@ -197,9 +197,20 @@ export class FeeActivityService {
     if (!fee) throw new NotFoundException('Bill not found');
     const entry = (fee.changeLog || []).find((c: any) => c.id === changeId);
     if (!entry) throw new BadRequestException('That change was already removed');
-    if (entry.type === 'fine') fee.fine = round2(Math.max(0, (Number(fee.fine) || 0) - entry.amount));
-    else fee.discount = round2(Math.max(0, (Number(fee.discount) || 0) - entry.amount));
-    fee.changeLog = fee.changeLog.filter((c: any) => c.id !== changeId);
+    const isLate = entry.late || (entry.type === 'fine' && String(entry.reason || '').startsWith('Late fee'));
+    if (isLate) {
+      // taking back a late fee removes all of it from this bill, and this bill gets no more late fees
+      const lateEntries = (fee.changeLog || []).filter((c: any) => c.late || (c.type === 'fine' && String(c.reason || '').startsWith('Late fee')));
+      const total = round2(lateEntries.reduce((a: number, c: any) => a + (Number(c.amount) || 0), 0));
+      fee.fine = round2(Math.max(0, (Number(fee.fine) || 0) - total));
+      fee.changeLog = fee.changeLog.filter((c: any) => !lateEntries.includes(c));
+      fee.lateFee = { ...(fee.lateFee || {}), amount: 0, stopped: true, stoppedAt: new Date() };
+      fee.markModified('lateFee');
+    } else {
+      if (entry.type === 'fine') fee.fine = round2(Math.max(0, (Number(fee.fine) || 0) - entry.amount));
+      else fee.discount = round2(Math.max(0, (Number(fee.discount) || 0) - entry.amount));
+      fee.changeLog = fee.changeLog.filter((c: any) => c.id !== changeId);
+    }
     fee.netAmount = round2(Math.max(0, (Number(fee.totalAmount) || 0) - (Number(fee.discount) || 0) + (Number(fee.fine) || 0)));
     fee.balanceAmount = round2(Math.max(0, fee.netAmount - (Number(fee.paidAmount) || 0)));
     if (fee.status === FeeStatus.WAIVED && fee.balanceAmount > 0) fee.status = FeeStatus.PENDING;

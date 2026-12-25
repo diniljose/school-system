@@ -8,7 +8,7 @@ const bill = (month: number, net: number, paid = 0) => ({
 });
 
 function setup(bills: any[]) {
-  const Fee: any = { find: jest.fn().mockReturnValue({ sort: () => Promise.resolve(bills) }) };
+  const Fee: any = { find: jest.fn().mockReturnValue({ sort: () => Promise.resolve(bills) }), updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }) };
   const tenantDb: any = { getTenantModel: jest.fn().mockResolvedValue(Fee) };
   const fees: any = { nextReceiptNumber: jest.fn().mockResolvedValue('FEE-20261212-0007') };
   return new FeeCollectionService(tenantDb, fees);
@@ -35,5 +35,23 @@ describe('FeeCollectionService.collect', () => {
 
   it('says so when nothing is due', async () => {
     await expect(setup([]).collect('S', { studentId, amount: 10, method: 'cash' } as any)).rejects.toThrow('Nothing is due');
+  });
+
+  it('stops when the bill changed underneath (another payment at the same moment)', async () => {
+    const bills = [bill(10, 2500)];
+    const Fee: any = { find: jest.fn().mockReturnValue({ sort: () => Promise.resolve(bills) }), updateOne: jest.fn().mockResolvedValue({ modifiedCount: 0 }) };
+    const svc = new FeeCollectionService({ getTenantModel: jest.fn().mockResolvedValue(Fee) } as any, { nextReceiptNumber: jest.fn().mockResolvedValue('R1') } as any);
+    await expect(svc.collect('S', { studentId, amount: 100, method: 'cash' } as any)).rejects.toThrow('Someone else just took a payment');
+  });
+
+  it('takes payments for the same student one after another', async () => {
+    const order: string[] = [];
+    const Fee: any = {
+      find: jest.fn().mockImplementation(() => ({ sort: () => { order.push('read'); return Promise.resolve([bill(10, 2500)]); } })),
+      updateOne: jest.fn().mockImplementation(async () => { await new Promise(r => setTimeout(r, 5)); order.push('write'); return { modifiedCount: 1 }; }),
+    };
+    const svc = new FeeCollectionService({ getTenantModel: jest.fn().mockResolvedValue(Fee) } as any, { nextReceiptNumber: jest.fn().mockResolvedValue('R1') } as any);
+    await Promise.all([1, 2, 3].map(() => svc.collect('S', { studentId, amount: 100, method: 'cash' } as any)));
+    expect(order).toEqual(['read', 'write', 'read', 'write', 'read', 'write']);
   });
 });

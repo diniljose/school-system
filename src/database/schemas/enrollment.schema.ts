@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type EnrollmentDocument = Enrollment & Document;
 
@@ -16,16 +16,16 @@ export enum EnrollmentStatus {
 
 @Schema({ timestamps: true })
 export class Enrollment {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Student', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Student', required: true })
   student: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop({ default: '' })
@@ -62,7 +62,7 @@ export class Enrollment {
   @Prop()
   rank: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   enrolledBy: Types.ObjectId;
 
   @Prop({ type: Object })
@@ -88,3 +88,6 @@ EnrollmentSchema.index(
 EnrollmentSchema.index({ school: 1, academicYear: 1, class: 1, section: 1 });
 EnrollmentSchema.index({ student: 1, academicYear: 1 });
 EnrollmentSchema.index({ school: 1, status: 1 });
+// per-school database: lead with the fields the queries filter on
+EnrollmentSchema.index({ academicYear: 1, status: 1, class: 1, section: 1 });
+EnrollmentSchema.index({ status: 1 });

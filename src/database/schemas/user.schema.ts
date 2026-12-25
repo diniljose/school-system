@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { UserRole } from '../../common/enums/roles.enum';
 
 export type UserDocument = User & Document;
@@ -33,10 +33,10 @@ export class User {
   @Prop({ type: [String], default: [] })
   permissions: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   school: Types.ObjectId; // null for super_admin
 
-  @Prop({ type: Types.ObjectId, refPath: 'profileModel' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, refPath: 'profileModel' })
   profile: Types.ObjectId; // Reference to Student/Teacher/Parent profile
 
   @Prop({ type: String, enum: ['Student', 'Teacher', 'Parent'] })
@@ -47,6 +47,10 @@ export class User {
 
   @Prop()
   lastLogin: Date;
+
+  /** set when the school gives or resets a password: they choose their own at the next sign-in */
+  @Prop({ default: false })
+  mustChangePassword: boolean;
 
   @Prop()
   passwordResetToken: string;

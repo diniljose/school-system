@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type EventDocument = SchoolEvent & Document;
 
@@ -32,7 +32,7 @@ export enum EventVisibility {
 
 @Schema({ timestamps: true })
 export class SchoolEvent {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   @Prop({ required: true })
@@ -76,7 +76,7 @@ export class SchoolEvent {
   })
   visibility: EventVisibility[];
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Class' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Class' }] })
   targetClasses: Types.ObjectId[];
 
   @Prop({ default: false })
@@ -100,19 +100,19 @@ export class SchoolEvent {
   @Prop({ type: [String], default: [] })
   attachments: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear' })
   academicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Teacher' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Teacher' }], default: [] })
   responsibleTeachers: Types.ObjectId[];
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Student' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Student' }], default: [] })
   assignedStudents: Types.ObjectId[];
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Student' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Student' }], default: [] })
   leaders: Types.ObjectId[];
 
   @Prop({ default: true })

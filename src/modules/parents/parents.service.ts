@@ -7,6 +7,7 @@ import { CreateParentDto } from './dto/create-parent.dto';
 import { UpdateParentDto } from './dto/update-parent.dto';
 import { QueryParentDto } from './dto/query-parent.dto';
 import { LinkChildDto } from './dto/link-child.dto';
+import { AppAccessService } from '../app-access/app-access.service';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
 import { guardianToParent, phoneKey } from './guardian-link';
 
@@ -24,6 +25,7 @@ export class ParentsService {
     @InjectModel(Parent.name) private parentModel: Model<ParentDocument>,
     @InjectModel(Student.name) private studentModel: Model<StudentDocument>,
     private tenantDatabaseService: TenantDatabaseService,
+    private appAccess: AppAccessService,
   ) {}
 
   private async models(code?: string) {
@@ -42,7 +44,7 @@ export class ParentsService {
   /** children with their class name, so screens can say "Aisha · Class 5 B" */
   private async withChildren(parents: any[], S: Model<any>, C: Model<any> | null) {
     const ids = [...new Set(parents.flatMap(p => (p.children || []).map(String)))];
-    if (!ids.length) return parents.map(p => ({ ...p, children: [] }));
+    if (!ids.length) return parents.map(p => ({ ...p, hasLogin: !!p.user, children: [] }));
     const kids: any[] = await S.find({ _id: { $in: ids.map(i => new Types.ObjectId(i)) } }).select(CHILD_FIELDS).lean();
     const classIds = [...new Set(kids.map(k => String(k.currentClass || '')).filter(Boolean))];
     const classes: any[] = C && classIds.length ? await C.find({ _id: { $in: classIds.map(i => new Types.ObjectId(i)) } }).select('name').lean() : [];
@@ -64,7 +66,8 @@ export class ParentsService {
   async create(dto: CreateParentDto, schoolId: string, schoolCode?: string) {
     const { P, S, C } = await this.models(schoolCode);
     await this.assertEmailFree(P, dto.email);
-    const { studentIds = [], ...rest } = dto as any;
+    const { studentIds = [], login, ...rest } = dto as any;
+    if (login) await this.appAccess.precheck(schoolCode as string, login, rest.email);
     const kids = studentIds.length ? await S.find({ _id: { $in: studentIds.map((i: string) => this.oid(i, 'student ID')) } }).select('_id').lean() : [];
     if (kids.length !== new Set(studentIds).size) throw new NotFoundException('One of the students was not found.');
     const parent: any = await P.create({
@@ -73,6 +76,10 @@ export class ParentsService {
     });
     if (kids.length) await S.updateMany({ _id: { $in: kids.map((k: any) => k._id) } }, { $addToSet: { parents: parent._id } });
     if (dto.isPrimary && kids.length) await this.makePrimary(P, parent._id, kids.map((k: any) => k._id));
+    if (login && schoolCode) {
+      const r = await this.appAccess.set(schoolCode, 'parent', String(parent._id), { email: login.email || rest.email, password: login.password });
+      parent.user = (r.login as any)?.userId;
+    }
     return (await this.withChildren([parent.toObject()], S, C))[0];
   }
 

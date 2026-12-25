@@ -4,6 +4,7 @@ import {
   IsMongoId,
   IsNumber,
   IsEnum,
+  IsIn,
   IsString,
   Min,
   Max,
@@ -46,10 +47,15 @@ export class QueryFeeDto {
   @IsString()
   section?: string;
 
-  @ApiPropertyOptional({ enum: FeeStatus })
+  @ApiPropertyOptional({ description: "A fee plan's id, or 'none' for bills that are not from a plan" })
   @IsOptional()
-  @IsEnum(FeeStatus)
-  status?: FeeStatus;
+  @IsString()
+  feeStructure?: string;
+
+  @ApiPropertyOptional({ enum: [...Object.values(FeeStatus), 'late'], description: "'late' = past the due date with money still owed (unpaid, part-paid or overdue)" })
+  @IsOptional()
+  @IsIn([...Object.values(FeeStatus), 'late'])
+  status?: FeeStatus | 'late';
 
   @ApiPropertyOptional({ enum: FeePeriodType })
   @IsOptional()

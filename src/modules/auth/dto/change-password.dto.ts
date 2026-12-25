@@ -18,12 +18,8 @@ export class ChangePasswordDto {
   @IsNotEmpty()
   @MinLength(8)
   @MaxLength(50)
-  @Matches(
-    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]+$/,
-    {
-      message:
-        'New password must contain at least one uppercase letter, one lowercase letter, one number, and one special character',
-    },
-  )
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,50}$/, {
+    message: 'New password needs at least 8 characters with a letter and a number',
+  })
   newPassword: string;
 }

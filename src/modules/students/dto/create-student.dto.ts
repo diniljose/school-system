@@ -16,6 +16,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { NewFamilyLoginDto } from '../../app-access/app-access.dto';
 import { StudentStatus } from '../../../common/enums/student-status.enum';
 
 class AddressDto {
@@ -56,6 +57,12 @@ class StudentTransportInfoDto {
 }
 
 export class CreateStudentDto {
+  @ApiPropertyOptional({ type: NewFamilyLoginDto, description: 'Give app access straight away (email defaults to their contact email)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NewFamilyLoginDto)
+  login?: NewFamilyLoginDto;
+
   @ApiPropertyOptional() @IsOptional() @IsString() admissionNumber?: string;
 
   @ApiProperty() @IsNotEmpty() @IsString() @MinLength(2) @MaxLength(100) firstName: string;

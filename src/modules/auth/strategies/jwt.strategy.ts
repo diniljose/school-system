@@ -1,3 +1,4 @@
+import { setRequestTenant } from '../../../database/tenant-context';
 import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -64,6 +65,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       this.logger.warn(`Authentication failed for ${payload.email}: user not found or inactive`);
       throw new UnauthorizedException('Authentication failed');
     }
+
+    setRequestTenant(payload.schoolCode, payload.isTenantUser);
 
     return {
       sub: payload.sub,

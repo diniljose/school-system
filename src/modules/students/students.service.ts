@@ -1,3 +1,5 @@
+import { currentSchoolCode } from '../../database/tenant-context';
+import { moveToNextYear } from '../../database/year-moves';
 import {
   Injectable,
   NotFoundException,
@@ -15,6 +17,7 @@ import { UpdateStudentDto } from './dto/update-student.dto';
 import { AssignClassDto } from './dto/assign-class.dto';
 import { QueryStudentDto } from './dto/query-student.dto';
 import { StudentStatus } from '../../common/enums/student-status.enum';
+import { AppAccessService } from '../app-access/app-access.service';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
 import {
   StudentAction,
@@ -29,6 +32,7 @@ import {
   AuditAction,
 } from '../../database/schemas/audit-log.schema';
 import { guardianToParent } from '../parents/guardian-link';
+import { backfillEnrollments, IN_CLASS } from '../../database/enrollment-sync';
 
 export interface TenantContext {
   schoolId?: string;
@@ -44,7 +48,22 @@ export class StudentsService {
     @InjectModel(Student.name) private studentModel: Model<StudentDocument>,
     @InjectModel(AuditLog.name) private auditLogModel: Model<AuditLogDocument>,
     private tenantDatabaseService: TenantDatabaseService,
+    private appAccess: AppAccessService,
   ) {}
+
+  /** Student model of the signed-in school (falls back to the main database). */
+  private async studentModelOf(): Promise<Model<StudentDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<StudentDocument>(code, 'Student') : this.studentModel;
+  }
+
+
+  /** AuditLog model of the signed-in school (falls back to the main database). */
+  private async auditLogModelOf(): Promise<Model<AuditLogDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AuditLogDocument>(code, 'AuditLog') : this.auditLogModel;
+  }
+
 
   private async logActivity(
     action: AuditAction,
@@ -75,7 +94,7 @@ export class StudentsService {
         );
         await auditModel.create(logData);
       } else {
-        await this.auditLogModel.create(logData);
+        await (await this.auditLogModelOf()).create(logData);
       }
     } catch (error) {
       this.logger.error('Failed to log activity', error.stack);
@@ -91,7 +110,7 @@ export class StudentsService {
         'Student',
       );
     }
-    return this.studentModel;
+    return (await this.studentModelOf());
   }
 
   async create(
@@ -120,8 +139,13 @@ export class StudentsService {
       throw new BadRequestException('Admission number already exists');
     }
 
+    const { login, ...details } = createStudentDto as any;
+    const contactEmail = details.contact?.email || details.email;
+    if (login) await this.appAccess.precheck(context?.schoolCode as string, login, contactEmail);
+    if (details.email && !details.contact?.email) details.contact = { ...(details.contact || {}), email: details.email };
+
     const studentData: any = {
-      ...createStudentDto,
+      ...details,
       school: new Types.ObjectId(schoolId),
     };
     if (createStudentDto.currentClass) {
@@ -147,6 +171,11 @@ export class StudentsService {
       } catch (e: any) {
         this.logger?.warn?.(`Could not link guardian for ${saved._id}: ${e?.message}`);
       }
+    }
+
+    if (login && context?.schoolCode) {
+      const r = await this.appAccess.set(context.schoolCode, 'student', String(saved._id), { email: login.email || contactEmail, password: login.password });
+      (saved as any).user = (r.login as any)?.userId;
     }
 
     // Log activity
@@ -190,14 +219,41 @@ export class StudentsService {
       query.status = filters.status;
     }
 
+    // A year was chosen: use that year's enrollments (who was in which class and section that year).
+    let placement: Map<string, { class: any; section: string; status: string }> | null = null;
     if (filters.academicYearId) {
-      query.currentAcademicYear = new Types.ObjectId(filters.academicYearId);
+      const yearId = new Types.ObjectId(filters.academicYearId);
+      const Enrollment = context?.schoolCode
+        ? await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, 'Enrollment')
+        : null;
+      if (Enrollment) {
+        await backfillEnrollments(model.db).catch(() => undefined);
+        const eq: any = { academicYear: yearId, status: { $in: IN_CLASS } };
+        if (filters.noClass === 'yes') {
+          // active students with no class in this year (e.g. not promoted into a new year yet)
+          const placed = await Enrollment.distinct('student', { academicYear: yearId, status: { $in: IN_CLASS } });
+          query._id = { $nin: placed };
+          if (!filters.status) query.status = 'active';
+        } else {
+          // one place per student: the active enrollment, else the latest (a section change leaves an older record)
+          const rows: any[] = await Enrollment.find(eq).select('student class section status updatedAt').lean();
+          rows.sort((a, b) => (a.status === 'active' ? 1 : 0) - (b.status === 'active' ? 1 : 0) || new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime());
+          placement = new Map(rows.map(r => [String(r.student), { class: r.class, section: r.section || '', status: r.status }]));
+          for (const [sid, p] of [...placement]) {
+            if ((filters.classId && String(p.class) !== filters.classId) || (filters.section && p.section !== filters.section)) placement.delete(sid);
+          }
+          query._id = { $in: [...placement.keys()].map(i => new Types.ObjectId(i)) };
+        }
+        delete query.currentClass; delete query.currentSection;
+      } else {
+        query.currentAcademicYear = yearId;
+      }
     }
 
     if (filters.gender) query.gender = filters.gender;
     if (filters.transport === 'yes') query['transportInfo.usesTransport'] = true;
     if (filters.transport === 'no') query['transportInfo.usesTransport'] = { $ne: true };
-    if (filters.noClass === 'yes') query.currentClass = { $in: [null] };
+    if (filters.noClass === 'yes' && !filters.academicYearId) query.currentClass = { $in: [null] };
 
     if (filters.search) {
       // every word must match somewhere ("aarav sharma", "A-0123", "98450")
@@ -205,6 +261,19 @@ export class StudentsService {
         .map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
       if (terms.length) {
         query.$and = terms.map(r => ({ $or: [{ firstName: r }, { lastName: r }, { admissionNumber: r }, { rollNumber: r }, { phone: r }, { email: r }] }));
+      }
+    }
+
+    // "Not placed" list: why each student has no class (new / not moved up / placed only for a later year), with counts
+    let notPlacedNotes: Map<string, { kind: string; text: string }> | null = null;
+    let notPlacedKinds: Record<string, number> | undefined;
+    if (filters.noClass === 'yes' && filters.academicYearId && context?.schoolCode) {
+      const all = await model.find(query).distinct('_id');
+      notPlacedNotes = await this.classifyNotPlaced(context.schoolCode, filters.academicYearId, all);
+      notPlacedKinds = { new: 0, earlier: 0, later: 0 };
+      for (const n of notPlacedNotes.values()) notPlacedKinds[n.kind]++;
+      if ((filters as any).notPlacedKind) {
+        query._id = { $in: all.filter((id: any) => notPlacedNotes!.get(String(id))?.kind === (filters as any).notPlacedKind) };
       }
     }
 
@@ -232,15 +301,60 @@ export class StudentsService {
       model.countDocuments(query),
     ]);
 
+    // show where each student was in the chosen year, not where they are today
+    let data: any[] = students;
+    if (placement) {
+      const ClassModel = context?.schoolCode ? await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, 'Class') : null;
+      const ids = [...new Set([...placement.values()].map(p => String(p.class)))].filter(Boolean);
+      const classes: any[] = ClassModel && ids.length ? await ClassModel.find({ _id: { $in: ids.map(i => new Types.ObjectId(i)) } }).select('name grade').lean() : [];
+      const cBy = new Map(classes.map(c => [String(c._id), c]));
+      data = students.map((st: any) => {
+        const o = typeof st.toObject === 'function' ? st.toObject() : st;
+        const p = placement!.get(String(o._id));
+        if (!p) return o;
+        return { ...o, currentClass: cBy.get(String(p.class)) || o.currentClass, currentSection: p.section, yearStatus: p.status };
+      });
+    }
+
+    if (notPlacedNotes) data = data.map((r: any) => { const o = typeof r.toObject === 'function' ? r.toObject() : r; return { ...o, notPlaced: notPlacedNotes!.get(String(o._id)) }; });
+
     return {
-      data: students,
-      items: students,
+      data,
+      items: data,
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
       pages: Math.ceil(total / limit),
+      ...(notPlacedKinds ? { notPlacedKinds } : {}),
     };
+  }
+
+  /** For students with no class in a year: new, not moved up from an earlier year, or placed only for a later year. */
+  private async classifyNotPlaced(code: string, yearId: string, studentIds: any[]): Promise<Map<string, { kind: string; text: string }>> {
+    const [E, Y, C] = await Promise.all(['Enrollment', 'AcademicYear', 'Class'].map(n => this.tenantDatabaseService.getTenantModel<any>(code, n)));
+    const years: any[] = await Y.find({}).select('name startDate').lean();
+    const yBy = new Map(years.map(y => [String(y._id), y]));
+    const year = yBy.get(String(yearId));
+    const ids = studentIds.map(i => (i instanceof Types.ObjectId ? i : new Types.ObjectId(String(i))));
+    const places: any[] = await E.find({ student: { $in: ids }, academicYear: { $ne: new Types.ObjectId(yearId) }, status: { $in: ['active', 'promoted', 'retained', 'passed', 'failed', 'completed'] } }).select('student academicYear class section status').lean();
+    const cls: any[] = await C.find({ _id: { $in: [...new Set(places.map(p => String(p.class)))].map(i => new Types.ObjectId(i)) } }).select('name').lean();
+    const cBy = new Map(cls.map(c => [String(c._id), c.name]));
+    const byStudent = new Map<string, any[]>();
+    for (const p of places) if (yBy.get(String(p.academicYear))) { const k = String(p.student); byStudent.set(k, [...(byStudent.get(k) || []), p]); }
+    const start = (p: any) => +new Date(yBy.get(String(p.academicYear)).startDate);
+    const at = (p: any) => `${cBy.get(String(p.class)) || 'a class'}${p.section ? ' ' + p.section : ''}`;
+    const out = new Map<string, { kind: string; text: string }>();
+    for (const id of ids) {
+      const mine = byStudent.get(String(id)) || [];
+      const ys = year ? +new Date(year.startDate) : 0;
+      const later = mine.filter(p => year && start(p) > ys && p.status === 'active').sort((a, b) => start(a) - start(b))[0];
+      const earlier = mine.filter(p => year && start(p) < ys).sort((a, b) => start(b) - start(a))[0];
+      if (later) out.set(String(id), { kind: 'later', text: `Placed only for ${yBy.get(String(later.academicYear)).name} (${at(later)})` });
+      else if (earlier) out.set(String(id), { kind: 'earlier', text: `Was in ${at(earlier)} in ${yBy.get(String(earlier.academicYear)).name}; not moved up yet` });
+      else out.set(String(id), { kind: 'new', text: 'New student, never placed in a class' });
+    }
+    return out;
   }
 
   async findById(
@@ -746,72 +860,17 @@ export class StudentsService {
     switch (dto.action) {
       case StudentAction.PROMOTE: {
         if (!dto.toClassId || !dto.toAcademicYearId) {
-          throw new BadRequestException('Target class and academic year are required for promotion');
+          throw new BadRequestException('Choose the class and the academic year to promote into');
         }
-
-        // Close current enrollment if exists
-        if (student.currentAcademicYear && student.currentClass) {
-          await enrollmentModel.findOneAndUpdate(
-            {
-              student: student._id,
-              academicYear: student.currentAcademicYear,
-              status: EnrollmentStatus.ACTIVE,
-            },
-            {
-              status: EnrollmentStatus.PROMOTED,
-              result: 'promoted',
-              percentage: dto.percentage,
-              rank: dto.rank,
-              remarks: dto.remarks || 'Promoted to next class',
-            }
-          );
-        }
-
-        // Add to academic history
-        await studentModel.findByIdAndUpdate(studentId, {
-          $push: {
-            academicHistory: {
-              academicYear: student.currentAcademicYear,
-              class: student.currentClass,
-              section: student.currentSection,
-              rollNumber: student.rollNumber,
-              result: 'promoted',
-              percentage: dto.percentage,
-              rank: dto.rank,
-              remarks: dto.remarks || 'Promoted',
-            },
-          },
+        if (!student.currentClass || !student.currentAcademicYear) throw new BadRequestException('The student has no class this year to be promoted from');
+        if (String(student.currentAcademicYear) === String(dto.toAcademicYearId)) throw new BadRequestException('Promote into a different (next) academic year');
+        // records the result, books next year's class; the student moves when that year becomes current
+        await moveToNextYear(studentModel.db, {
+          student, fromYear: student.currentAcademicYear, toYear: dto.toAcademicYearId, fromClass: student.currentClass,
+          fromSection: student.currentSection, toClass: dto.toClassId, toSection: dto.toSection || student.currentSection || '',
+          outcome: 'promoted', percentage: dto.percentage, remarks: dto.remarks, by: performedBy,
         });
-
-        // Update student's current class
-        await studentModel.findByIdAndUpdate(studentId, {
-          currentClass: new Types.ObjectId(dto.toClassId),
-          currentSection: dto.toSection || '',
-          currentAcademicYear: new Types.ObjectId(dto.toAcademicYearId),
-          rollNumber: dto.rollNumber || '',
-        });
-
-        // Create new enrollment
-        await enrollmentModel.create({
-          school: student.school,
-          student: student._id,
-          academicYear: new Types.ObjectId(dto.toAcademicYearId),
-          class: new Types.ObjectId(dto.toClassId),
-          section: dto.toSection || '',
-          rollNumber: dto.rollNumber || '',
-          status: EnrollmentStatus.ACTIVE,
-          enrollmentDate: now,
-          enrolledBy: new Types.ObjectId(performedBy),
-          previousEnrollment: {
-            academicYear: student.currentAcademicYear,
-            class: student.currentClass,
-            section: student.currentSection,
-            rollNumber: student.rollNumber,
-          },
-          remarks: dto.remarks || 'Promoted from previous class',
-        });
-
-        result.message = 'Student promoted successfully';
+        result.message = 'Promoted. The student moves to the new class when the new year starts.';
         break;
       }
 
@@ -892,95 +951,83 @@ export class StudentsService {
       }
 
       case StudentAction.RETAIN: {
-        if (!dto.toAcademicYearId) {
-          throw new BadRequestException('Target academic year is required for retention');
-        }
-
-        // Close current enrollment
-        if (student.currentAcademicYear) {
-          await enrollmentModel.findOneAndUpdate(
-            {
-              student: student._id,
-              academicYear: student.currentAcademicYear,
-              status: EnrollmentStatus.ACTIVE,
-            },
-            {
-              status: EnrollmentStatus.RETAINED,
-              result: 'retained',
-              percentage: dto.percentage,
-              remarks: dto.remarks || 'Retained in same class',
-            }
-          );
-        }
-
-        // Add to academic history
-        await studentModel.findByIdAndUpdate(studentId, {
-          $push: {
-            academicHistory: {
-              academicYear: student.currentAcademicYear,
-              class: student.currentClass,
-              section: student.currentSection,
-              rollNumber: student.rollNumber,
-              result: 'retained',
-              percentage: dto.percentage,
-              remarks: dto.remarks || 'Retained',
-            },
-          },
+        if (!dto.toAcademicYearId) throw new BadRequestException('Choose the academic year they repeat the class in');
+        if (!student.currentClass || !student.currentAcademicYear) throw new BadRequestException('The student has no class this year');
+        if (String(student.currentAcademicYear) === String(dto.toAcademicYearId)) throw new BadRequestException('Choose the next academic year');
+        await moveToNextYear(studentModel.db, {
+          student, fromYear: student.currentAcademicYear, toYear: dto.toAcademicYearId, fromClass: student.currentClass,
+          fromSection: student.currentSection, toClass: student.currentClass, toSection: dto.toSection || student.currentSection || '',
+          outcome: 'retained', percentage: dto.percentage, remarks: dto.remarks || dto.reason, by: performedBy,
         });
-
-        // Create new enrollment in same class for next year
-        await enrollmentModel.create({
-          school: student.school,
-          student: student._id,
-          academicYear: new Types.ObjectId(dto.toAcademicYearId),
-          class: student.currentClass,
-          section: dto.toSection || student.currentSection,
-          rollNumber: dto.rollNumber || '',
-          status: EnrollmentStatus.ACTIVE,
-          enrollmentDate: now,
-          enrolledBy: new Types.ObjectId(performedBy),
-          remarks: dto.remarks || 'Retained from previous year',
-        });
-
-        // Update academic year
-        await studentModel.findByIdAndUpdate(studentId, {
-          currentAcademicYear: new Types.ObjectId(dto.toAcademicYearId),
-          currentSection: dto.toSection || student.currentSection,
-          rollNumber: dto.rollNumber || '',
-        });
-
-        result.message = 'Student retained in same class';
+        result.message = 'Kept back: the student repeats the same class next year.';
         break;
       }
 
       case StudentAction.ENROLL: {
+        // Place a student who has no class yet in a year (one at a time or many selected together)
         if (!dto.toClassId || !dto.toAcademicYearId) {
-          throw new BadRequestException('Class and academic year are required for enrollment');
+          throw new BadRequestException('Choose a class and an academic year');
         }
+        const who = `${student.firstName} ${student.lastName}`;
+        if (!Types.ObjectId.isValid(dto.toClassId) || !Types.ObjectId.isValid(dto.toAcademicYearId)) {
+          throw new BadRequestException('Choose a valid class and academic year');
+        }
+        const yearModel = await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, 'AcademicYear');
+        const [cls, year]: any[] = await Promise.all([
+          classModel.findById(dto.toClassId).lean(),
+          yearModel.findById(dto.toAcademicYearId).lean(),
+        ]);
+        if (!cls) throw new BadRequestException('That class no longer exists');
+        if (!year) throw new BadRequestException('That academic year no longer exists');
+        const sectionNames: string[] = (cls.sections || []).map((x: any) => (typeof x === 'string' ? x : x?.name)).filter(Boolean);
+        const section = (dto.toSection || '').trim();
+        if (sectionNames.length && !sectionNames.includes(section)) {
+          throw new BadRequestException(section ? `${cls.name} has no section ${section}` : `Choose a section of ${cls.name} (${sectionNames.join(', ')})`);
+        }
+        if (!sectionNames.length && section) throw new BadRequestException(`${cls.name} has no sections`);
 
-        // Create enrollment
-        await enrollmentModel.create({
-          school: student.school,
-          student: student._id,
-          academicYear: new Types.ObjectId(dto.toAcademicYearId),
-          class: new Types.ObjectId(dto.toClassId),
-          section: dto.toSection || '',
-          rollNumber: dto.rollNumber || '',
-          status: EnrollmentStatus.ACTIVE,
-          enrollmentDate: now,
-          enrolledBy: new Types.ObjectId(performedBy),
-          remarks: dto.remarks,
-        });
+        // Already placed in that year? Moving between classes is a different action, so nothing changes by accident
+        const placed: any = await enrollmentModel
+          .findOne({ student: student._id, academicYear: year._id, status: { $in: ['active', 'promoted', 'passed', 'failed', 'retained', 'completed'] } })
+          .sort({ status: 1, createdAt: -1 }).populate('class', 'name').lean();
+        if (placed && placed.status === 'active') {
+          if (String(placed.class?._id || placed.class) === String(cls._id) && (placed.section || '') === section) {
+            result.message = `${who} is already in ${cls.name}${section ? ' ' + section : ''}`;
+            break;
+          }
+          throw new BadRequestException(`${who} is already in ${placed.class?.name || 'a class'}${placed.section ? ' ' + placed.section : ''} for ${year.name}. Use "Change section" or edit the student to move them.`);
+        }
+        if (placed) throw new BadRequestException(`${who} already finished ${year.name} (${placed.status})`);
 
-        await studentModel.findByIdAndUpdate(studentId, {
-          currentClass: new Types.ObjectId(dto.toClassId),
-          currentSection: dto.toSection || '',
-          currentAcademicYear: new Types.ObjectId(dto.toAcademicYearId),
-          rollNumber: dto.rollNumber || '',
-          status: StudentStatus.ACTIVE,
-        });
+        await enrollmentModel.findOneAndUpdate(
+          { student: student._id, academicYear: year._id, status: EnrollmentStatus.ACTIVE },
+          {
+            $set: {
+              school: student.school,
+              class: cls._id,
+              section,
+              ...(dto.rollNumber ? { rollNumber: dto.rollNumber } : {}),
+              enrolledBy: new Types.ObjectId(performedBy),
+              remarks: dto.remarks,
+            },
+            $setOnInsert: { enrollmentDate: now },
+          },
+          { upsert: true },
+        );
 
-        result.message = 'Student enrolled successfully';
+        // The student's "where now" follows, unless they sit in another year that is the school's current one
+        const curYear = await yearModel.findOne({ isCurrent: true }).select('_id').lean<any>();
+        const sitsInCurrent = student.currentClass && student.currentAcademicYear && curYear && String(student.currentAcademicYear) === String(curYear._id);
+        if (!sitsInCurrent || String(year._id) === String(curYear?._id)) {
+          await studentModel.findByIdAndUpdate(studentId, {
+            currentClass: cls._id,
+            currentSection: section,
+            currentAcademicYear: year._id,
+            ...(dto.rollNumber ? { rollNumber: dto.rollNumber } : {}),
+            status: StudentStatus.ACTIVE,
+          });
+        }
+        result.message = `${who} placed in ${cls.name}${section ? ' ' + section : ''} for ${year.name}`;
         break;
       }
 
@@ -989,65 +1036,26 @@ export class StudentsService {
           throw new BadRequestException('Target section is required');
         }
 
-        await enrollmentModel.findOneAndUpdate(
-          {
-            student: student._id,
-            academicYear: student.currentAcademicYear,
-            status: EnrollmentStatus.ACTIVE,
-          },
-          {
-            section: dto.toSection,
-            rollNumber: dto.rollNumber || student.rollNumber,
-            remarks: dto.remarks || 'Section changed',
-          }
-        );
-
+        // the year's record follows the student: the old section is closed ("Moved to …") and a new one starts
         await studentModel.findByIdAndUpdate(studentId, {
           currentSection: dto.toSection,
           rollNumber: dto.rollNumber || student.rollNumber,
         });
+        if (dto.remarks) {
+          await enrollmentModel.updateOne(
+            { student: student._id, academicYear: student.currentAcademicYear, status: EnrollmentStatus.ACTIVE },
+            { $set: { remarks: dto.remarks } },
+          );
+        }
 
         result.message = 'Section changed successfully';
         break;
       }
 
       case StudentAction.TRANSFER_OUT: {
-        // Close current enrollment
-        if (student.currentAcademicYear) {
-          await enrollmentModel.findOneAndUpdate(
-            {
-              student: student._id,
-              academicYear: student.currentAcademicYear,
-              status: EnrollmentStatus.ACTIVE,
-            },
-            {
-              status: EnrollmentStatus.TRANSFERRED,
-              withdrawalDate: now,
-              withdrawalReason: dto.reason || 'Transferred to another school',
-              remarks: dto.remarks,
-            }
-          );
-        }
-
-        // Add transfer history
-        await studentModel.findByIdAndUpdate(studentId, {
-          status: StudentStatus.TRANSFERRED_OUT,
-          $push: {
-            transferHistory: {
-              type: 'out',
-              date: now,
-              toSchool: dto.toSchoolName || '',
-              reason: dto.reason || 'Transfer',
-              transferCertificateNumber: dto.transferCertificateNumber || '',
-              remarks: dto.remarks,
-            },
-          },
-        });
-
-        result.message = 'Student transferred out successfully';
-        break;
+        // One process for leaving: Transfers checks dates and dues, closes the year and issues the certificate
+        throw new BadRequestException('Use Transfers to move a student to another school');
       }
-
       case StudentAction.WITHDRAW: {
         // Close current enrollment
         if (student.currentAcademicYear) {

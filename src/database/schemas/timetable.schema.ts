@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type TimetableDocument = Timetable & Document;
 
@@ -26,13 +26,13 @@ export enum PeriodType {
 
 @Schema({ timestamps: true })
 export class Timetable {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop({ required: true })
@@ -88,10 +88,10 @@ export class Timetable {
   @Prop({ default: true })
   isActive: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   createdBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   lastModifiedBy: Types.ObjectId;
 
   @Prop({ type: Object })

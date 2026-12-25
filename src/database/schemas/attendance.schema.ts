@@ -1,18 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { AttendanceStatus } from '../../common/enums/student-status.enum';
 
 export type AttendanceDocument = Attendance & Document;
 
 @Schema({ timestamps: true })
 export class Attendance {
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   school: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop({ required: true })
@@ -30,17 +30,17 @@ export class Attendance {
     remarks: string;
   }[];
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   markedBy: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Subject' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subject' })
   subject: Types.ObjectId; // For subject-wise attendance
 
   @Prop()
   period: number; // Period number if period-wise
 
   /** Who last changed the register after it was first taken (markedBy stays the first person) */
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   lastChangedBy: Types.ObjectId;
 
   @Prop()
@@ -71,3 +71,6 @@ AttendanceSchema.index(
   { class: 1, section: 1, date: 1, subject: 1 },
   { unique: true, sparse: true },
 );
+// one student's days (profile, analysis) and one day across the school (dashboard)
+AttendanceSchema.index({ 'records.student': 1, date: -1 });
+AttendanceSchema.index({ date: -1 });

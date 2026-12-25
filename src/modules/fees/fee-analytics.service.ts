@@ -53,6 +53,13 @@ export class FeeAnalyticsService {
       },
     ],
   };
+  /** Fields the fee summary needs from each bill. */
+  static readonly SUMMARY_FIELDS = {
+    netAmount: 1, totalAmount: 1, discount: 1, fine: 1, paidAmount: 1, balanceAmount: 1, status: 1, student: 1,
+    dueDate: 1, class: 1, section: 1, periodType: 1, markedPaidAt: 1, updatedAt: 1,
+    'feeComponents.name': 1, 'feeComponents.amount': 1, 'feeComponents.discount': 1,
+    'payments.amount': 1, 'payments.date': 1, 'payments.method': 1,
+  };
   /**
    * Payment events. Fees marked paid in bulk may have paidAmount but no payment
    * rows; those count as one payment on markedPaidAt / updatedAt.
@@ -93,6 +100,9 @@ export class FeeAnalyticsService {
 
     const [res] = await Fee.aggregate([
       { $match: match },
+      // carry only what the totals use (bills also hold adjustments, remarks, audit fields …):
+      // the summary below reads every bill, so smaller rows make it much faster on big schools
+      { $project: FeeAnalyticsService.SUMMARY_FIELDS },
       {
         $facet: {
           summary: [

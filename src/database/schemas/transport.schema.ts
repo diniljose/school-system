@@ -3,7 +3,7 @@
  * School bus and transport management
  */
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type TransportDocument = Transport & Document;
 
@@ -16,7 +16,7 @@ export enum VehicleStatus {
 
 @Schema({ timestamps: true })
 export class Transport {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   // Vehicle Information
@@ -80,7 +80,7 @@ export class Transport {
   @Prop({
     type: [
       {
-        student: { type: Types.ObjectId, ref: 'Student' },
+        student: { type: MongooseSchema.Types.ObjectId, ref: 'Student' },
         stop: String,
         pickupTime: String,
         dropTime: String,

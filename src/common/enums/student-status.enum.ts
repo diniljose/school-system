@@ -13,6 +13,7 @@ export enum StudentStatus {
 export enum PromotionStatus {
   PROMOTED = 'promoted',
   RETAINED = 'retained',
+  GRADUATED = 'graduated',
   PENDING = 'pending',
 }
 

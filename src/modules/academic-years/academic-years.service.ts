@@ -16,6 +16,8 @@ import { CreateAcademicYearDto } from './dto/create-academic-year.dto';
 import { UpdateAcademicYearDto } from './dto/update-academic-year.dto';
 import { AddTermDto } from './dto/add-term.dto';
 import { AddHolidayDto } from './dto/add-holiday.dto';
+import { backfillEnrollments, forgetCurrentYear } from '../../database/enrollment-sync';
+import { alignToYear } from '../../database/year-moves';
 
 // Tenant context for multi-tenant operations
 export interface TenantContext {
@@ -90,6 +92,7 @@ export class AcademicYearsService {
       if (!context?.isTenantUser && schoolId) {
         updateFilter.school = schoolId;
       }
+      await this.beforeCurrentChanges(model);
       await model.updateMany(updateFilter, { isCurrent: false }).exec();
     }
 
@@ -106,7 +109,9 @@ export class AcademicYearsService {
     }
 
     const academicYear = new model(academicYearData);
-    return academicYear.save();
+    const saved = await academicYear.save();
+    if (saved.isCurrent) await this.afterCurrentChanged(model, saved._id);
+    return saved;
   }
 
   async quickCreate(
@@ -454,11 +459,14 @@ export class AcademicYearsService {
       if (!context?.isTenantUser) {
         updateFilter.school = (academicYear as any).school;
       }
+      await this.beforeCurrentChanges(model);
       await model.updateMany(updateFilter, { isCurrent: false }).exec();
     }
 
     Object.assign(academicYear, updateAcademicYearDto);
-    return academicYear.save();
+    const saved = await academicYear.save();
+    if (updateAcademicYearDto.isCurrent) await this.afterCurrentChanged(model, saved._id);
+    return saved;
   }
 
   async remove(id: string, context?: TenantContext): Promise<void> {
@@ -491,6 +499,21 @@ export class AcademicYearsService {
     return new Date(Date.UTC(year, month, Math.min(day, lastDayOfMonth)));
   }
 
+  /**
+   * Before another year becomes current: make sure every student is recorded in the year that is current now,
+   * so their class in this year is kept when the school moves on.
+   */
+  /** Students booked into the new current year move into their new class; finished final-class students graduate. */
+  private async afterCurrentChanged(model: any, yearId: any) {
+    try { await alignToYear(model.db, yearId); } catch { /* the year change itself must not fail */ }
+    forgetCurrentYear(model.db);
+  }
+
+  private async beforeCurrentChanges(model: any) {
+    try { await backfillEnrollments(model.db, true); } catch { /* never block changing the year */ }
+    forgetCurrentYear(model.db);
+  }
+
   async setCurrentYear(
     schoolId: string,
     yearId: string,
@@ -513,10 +536,14 @@ export class AcademicYearsService {
     if (!context?.isTenantUser) {
       updateFilter.school = schoolId;
     }
+    await this.beforeCurrentChanges(model);
     await model.updateMany(updateFilter, { isCurrent: false }).exec();
 
     academicYear.isCurrent = true;
-    return academicYear.save();
+    const saved = await academicYear.save();
+    forgetCurrentYear(model.db);
+    await this.afterCurrentChanged(model, saved._id);
+    return saved;
   }
 
   async addTerm(id: string, addTermDto: AddTermDto, context?: TenantContext): Promise<AcademicYear> {

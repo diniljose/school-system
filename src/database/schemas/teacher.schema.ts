@@ -1,20 +1,20 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type TeacherDocument = Teacher & Document;
 
 @Schema({ _id: false })
 class SubjectAssignment {
-  @Prop({ type: Types.ObjectId, ref: 'Subject', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subject', required: true })
   subject: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop({ type: [String], default: [] })
   sections: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear' })
   academicYear?: Types.ObjectId;
 
   @Prop()
@@ -28,7 +28,7 @@ const SubjectAssignmentSchema = SchemaFactory.createForClass(SubjectAssignment);
 
 @Schema({ timestamps: true })
 export class Teacher {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   @Prop({ required: true })
@@ -76,13 +76,13 @@ export class Teacher {
   @Prop()
   department: string;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Subject' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Subject' }] })
   subjects: Types.ObjectId[]; // Subjects they can teach
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Class' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Class' }] })
   assignedClasses: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'Class' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class' })
   classTeacherOf: Types.ObjectId; // If class teacher
 
   @Prop({ type: String })
@@ -118,7 +118,7 @@ export class Teacher {
     ifscCode: string;
   };
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   user: Types.ObjectId;
 
   @Prop({ default: true })

@@ -44,6 +44,14 @@ export class PermissionsGuard implements CanActivate {
       userPermissions.includes(permission),
     );
 
+    // A student may read their own record and school journey (their role has no student:view)
+    if (!hasPermission && user.role === 'student' && user.profile) {
+      const req = context.switchToHttp().getRequest();
+      const path = String(req.path || '').replace(/^\/api\/v\d+/i, '');
+      const own = new RegExp(`^/(students|year-end/student)/${String(user.profile)}/?$`, 'i');
+      if (req.method === 'GET' && own.test(path)) return true;
+    }
+
     if (!hasPermission) {
       this.logger.warn(
         `User ${user.email} denied access. Required: [${requiredPermissions.join(', ')}], Has: [${userPermissions.join(', ')}]`,

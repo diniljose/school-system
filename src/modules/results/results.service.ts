@@ -1,3 +1,4 @@
+import { currentSchoolCode } from '../../database/tenant-context';
 import {
   Injectable,
   NotFoundException,
@@ -45,6 +46,37 @@ export class ResultsService {
     private tenantDatabaseService: TenantDatabaseService,
   ) {}
 
+  /** Result model of the signed-in school (falls back to the main database). */
+  private async resultModelOf(): Promise<Model<ResultDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ResultDocument>(code, 'Result') : this.resultModel;
+  }
+
+  /** Exam model of the signed-in school (falls back to the main database). */
+  private async examModelOf(): Promise<Model<ExamDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ExamDocument>(code, 'Exam') : this.examModel;
+  }
+
+  /** Student model of the signed-in school (falls back to the main database). */
+  private async studentModelOf(): Promise<Model<StudentDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<StudentDocument>(code, 'Student') : this.studentModel;
+  }
+
+  /** Class model of the signed-in school (falls back to the main database). */
+  private async classModelOf(): Promise<Model<ClassDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ClassDocument>(code, 'Class') : this.classModel;
+  }
+
+  /** Subject model of the signed-in school (falls back to the main database). */
+  private async subjectModelOf(): Promise<Model<SubjectDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<SubjectDocument>(code, 'Subject') : this.subjectModel;
+  }
+
+
   private async getStudentModel(
     context?: TenantContext,
   ): Promise<Model<StudentDocument>> {
@@ -54,7 +86,7 @@ export class ResultsService {
         'Student',
       );
     }
-    return this.studentModel;
+    return (await this.studentModelOf());
   }
 
   private async getClassModel(
@@ -66,7 +98,7 @@ export class ResultsService {
         'Class',
       );
     }
-    return this.classModel;
+    return (await this.classModelOf());
   }
 
   private async getSubjectModel(
@@ -78,7 +110,7 @@ export class ResultsService {
         'Subject',
       );
     }
-    return this.subjectModel;
+    return (await this.subjectModelOf());
   }
 
   private async getResultModel(
@@ -90,7 +122,7 @@ export class ResultsService {
         'Result',
       );
     }
-    return this.resultModel;
+    return (await this.resultModelOf());
   }
 
   private async getExamModel(
@@ -102,7 +134,7 @@ export class ResultsService {
         'Exam',
       );
     }
-    return this.examModel;
+    return (await this.examModelOf());
   }
 
   async create(
@@ -381,7 +413,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid result ID');
     }
 
-    const result = await this.resultModel
+    const result = await (await this.resultModelOf())
       .findOne({ _id: id, school: new Types.ObjectId(schoolId) })
       .populate(
         'student',
@@ -402,6 +434,25 @@ export class ResultsService {
     return result;
   }
 
+  /** `subjects` is stored as plain objects, so populate() cannot fill subject names; do it here. */
+  private async attachSubjectNames(results: any[]): Promise<any[]> {
+    const rows = results.map((r: any) => (typeof r?.toObject === 'function' ? r.toObject() : r));
+    const ids = new Set<string>();
+    for (const r of rows) for (const sub of r.subjects || []) {
+      const id = sub?.subject?._id ? String(sub.subject._id) : sub?.subject ? String(sub.subject) : '';
+      if (Types.ObjectId.isValid(id)) ids.add(id);
+    }
+    if (!ids.size) return rows;
+    const subjectModel = await this.subjectModelOf();
+    const subjects = await subjectModel.find({ _id: { $in: [...ids].map((i) => new Types.ObjectId(i)) } }).select('name code type').lean();
+    const map = new Map(subjects.map((x: any) => [String(x._id), x]));
+    for (const r of rows) for (const sub of r.subjects || []) {
+      const id = sub?.subject?._id ? String(sub.subject._id) : String(sub?.subject || '');
+      if (map.has(id)) sub.subject = map.get(id);
+    }
+    return rows;
+  }
+
   async findByStudent(studentId: string, academicYearId?: string) {
     if (!Types.ObjectId.isValid(studentId)) {
       throw new BadRequestException('Invalid student ID');
@@ -413,7 +464,7 @@ export class ResultsService {
       filter.academicYear = new Types.ObjectId(academicYearId);
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find(filter)
       .populate('exam', 'name examType startDate endDate')
       .populate('class', 'name grade')
@@ -422,7 +473,7 @@ export class ResultsService {
       .sort({ 'exam.startDate': -1 })
       .exec();
 
-    return results;
+    return this.attachSubjectNames(results);
   }
 
   async update(id: string, updateResultDto: UpdateResultDto, schoolId: string) {
@@ -430,7 +481,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid result ID');
     }
 
-    const existingResult = await this.resultModel.findOne({
+    const existingResult = await (await this.resultModelOf()).findOne({
       _id: id,
       school: new Types.ObjectId(schoolId),
     });
@@ -469,7 +520,7 @@ export class ResultsService {
       updateData.grade = grade;
     }
 
-    const updatedResult = await this.resultModel
+    const updatedResult = await (await this.resultModelOf())
       .findByIdAndUpdate(id, updateData, { new: true })
       .populate('student', 'firstName lastName admissionNumber rollNumber')
       .populate('exam', 'name examType')
@@ -485,7 +536,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid result ID');
     }
 
-    const result = await this.resultModel.findOne({
+    const result = await (await this.resultModelOf()).findOne({
       _id: id,
       school: new Types.ObjectId(schoolId),
     });
@@ -494,7 +545,7 @@ export class ResultsService {
       throw new NotFoundException('Result not found');
     }
 
-    await this.resultModel.findByIdAndDelete(id);
+    await (await this.resultModelOf()).findByIdAndDelete(id);
 
     return { message: 'Result deleted successfully' };
   }
@@ -504,7 +555,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid result ID');
     }
 
-    const result = await this.resultModel.findById(resultId);
+    const result = await (await this.resultModelOf()).findById(resultId);
 
     if (!result) {
       throw new NotFoundException('Result not found');
@@ -544,7 +595,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -576,7 +627,7 @@ export class ResultsService {
     }
 
     if (bulkOps.length > 0) {
-      await this.resultModel.bulkWrite(bulkOps);
+      await (await this.resultModelOf()).bulkWrite(bulkOps);
     }
 
     return {
@@ -590,14 +641,14 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const exam = await this.examModel.findById(examId);
+    const exam = await (await this.examModelOf()).findById(examId);
     if (!exam) {
       throw new NotFoundException('Exam not found');
     }
 
     await this.calculateRanks(examId, classId);
 
-    const updateResult = await this.resultModel.updateMany(
+    const updateResult = await (await this.resultModelOf()).updateMany(
       {
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -622,7 +673,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const updateResult = await this.resultModel.updateMany(
+    const updateResult = await (await this.resultModelOf()).updateMany(
       {
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -679,7 +730,7 @@ export class ResultsService {
       resultFilter.exam = new Types.ObjectId(examId);
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find(resultFilter)
       .populate('exam', 'name examType startDate endDate')
       .populate('subjects.subject', 'name code type')
@@ -704,7 +755,7 @@ export class ResultsService {
 
     return {
       student,
-      results,
+      results: await this.attachSubjectNames(results),
       overallStats,
     };
   }
@@ -714,7 +765,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -763,7 +814,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const topPerformers = await this.resultModel
+    const topPerformers = await (await this.resultModelOf())
       .find({
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -793,7 +844,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam, class, or subject ID');
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -859,7 +910,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid student ID');
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({ student: new Types.ObjectId(studentId), isPublished: true })
       .populate('exam', 'name examType startDate')
       .populate('academicYear', 'name')
@@ -933,7 +984,7 @@ export class ResultsService {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const exams = await this.examModel
+    const exams = await (await this.examModelOf())
       .find(filter)
       .populate('academicYear', 'name')
       .sort({ startDate: -1 })
@@ -1014,7 +1065,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const exam = await this.examModel.findById(examId);
+    const exam = await (await this.examModelOf()).findById(examId);
     if (!exam) {
       throw new NotFoundException('Exam not found');
     }
@@ -1080,7 +1131,7 @@ export class ResultsService {
       .toArray();
 
     // Get existing results for these students
-    const existingResults = await this.resultModel
+    const existingResults = await (await this.resultModelOf())
       .find({
         exam: new Types.ObjectId(examId),
         class: new Types.ObjectId(classId),
@@ -1172,7 +1223,7 @@ export class ResultsService {
       throw new BadRequestException('Invalid exam or class ID');
     }
 
-    const exam = await this.examModel.findById(examId);
+    const exam = await (await this.examModelOf()).findById(examId);
     if (!exam) {
       throw new NotFoundException('Exam not found');
     }
@@ -1205,7 +1256,7 @@ export class ResultsService {
     for (const entry of marksData) {
       try {
         // Find or create result for this student
-        let result = await this.resultModel.findOne({
+        let result = await (await this.resultModelOf()).findOne({
           exam: new Types.ObjectId(examId),
           student: new Types.ObjectId(entry.studentId),
           class: new Types.ObjectId(classId),
@@ -1309,7 +1360,7 @@ export class ResultsService {
           await result.save();
         } else {
           // Create new result
-          result = new this.resultModel({
+          result = new (await this.resultModelOf())({
             school: new Types.ObjectId(schoolId),
             academicYear: new Types.ObjectId(academicYearId),
             exam: new Types.ObjectId(examId),
@@ -1389,7 +1440,7 @@ export class ResultsService {
       filter.academicYear = new Types.ObjectId(academicYearId);
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find(filter)
       .populate('exam', 'name examType startDate endDate')
       .populate('academicYear', 'name')

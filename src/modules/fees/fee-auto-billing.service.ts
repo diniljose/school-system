@@ -4,6 +4,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { School, SchoolDocument, SchoolStatus } from '../../database/schemas/school.schema';
 import { FeeSetupService } from './fee-setup.service';
+import { FeeLateService } from './fee-late.service';
+import { runsScheduledJobs } from '../../common/utils/scheduled-jobs';
 
 /**
  * Automatic billing — no "Generate fees" button needed.
@@ -21,11 +23,12 @@ export class FeeAutoBillingService {
   constructor(
     @InjectModel(School.name) private readonly schoolModel: Model<SchoolDocument>,
     private readonly setup: FeeSetupService,
+    private readonly lateFees: FeeLateService,
   ) {}
 
   @Cron('0 15 * * * *', { name: 'fee-auto-billing' })
   async hourly(): Promise<void> {
-    if (String(process.env.FEE_AUTO_BILLING || '').toLowerCase() === 'off' || this.running) return;
+    if (!runsScheduledJobs() || String(process.env.FEE_AUTO_BILLING || '').toLowerCase() === 'off' || this.running) return;
     this.running = true;
     try {
       const schools = await this.schoolModel.find({ status: SchoolStatus.ACTIVE }).select('code features').lean();
@@ -33,6 +36,7 @@ export class FeeAutoBillingService {
         if (!school?.code || school.features?.fees === false) continue;
         try {
           await this.setup.autoBillSchool(school.code);
+          await this.lateFees.applyLateFees(school.code, true);
         } catch (e: any) {
           this.logger.warn(`[${school.code}] auto-billing skipped: ${e?.message}`);
         }

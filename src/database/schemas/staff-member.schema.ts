@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type StaffMemberDocument = StaffMember & Document;
 
@@ -22,9 +22,9 @@ export class StaffMember {
   @Prop() joiningDate?: Date;
   @Prop({ trim: true }) notes?: string;
   /** App login, when this person has one */
-  @Prop({ type: Types.ObjectId, ref: 'User' }) user?: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' }) user?: Types.ObjectId;
   @Prop({ default: true }) isActive: boolean;
-  @Prop({ type: Types.ObjectId, ref: 'User' }) createdBy?: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' }) createdBy?: Types.ObjectId;
 }
 
 export const StaffMemberSchema = SchemaFactory.createForClass(StaffMember);

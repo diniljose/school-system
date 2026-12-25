@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type FeeStructureDocument = FeeStructure & Document;
 
@@ -57,13 +57,13 @@ export interface FeeComponent {
  */
 @Schema({ timestamps: true })
 export class FeeStructure {
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   school: Types.ObjectId;  // Only for main DB, null for tenant DB
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop()
@@ -88,7 +88,19 @@ export class FeeStructure {
   dueDays: number[];  // Day of month when fee is due (e.g., [10] for 10th of every billing period)
 
   @Prop()
-  lateFeePenalty: number;  // Percentage of late fee penalty
+  lateFeePenalty: number;  // Late fee: a % of what is owed, or a fixed amount (see lateFeeType). 0 = no late fee
+
+  /** 'percent' (default, older plans) or 'fixed' */
+  @Prop({ default: 'percent' })
+  lateFeeType: string;
+
+  /** 'once' (default, older plans), 'monthly' (again every 30 days still unpaid) or 'daily' */
+  @Prop({ default: 'once' })
+  lateFeeRepeat: string;
+
+  /** Most a late fee can add up to on one bill (money). 0 = no limit */
+  @Prop({ default: 0 })
+  lateFeeMax: number;
 
   @Prop()
   gracePeriodDays: number;  // Days after due date before late fee applies
@@ -99,7 +111,7 @@ export class FeeStructure {
   @Prop()
   description: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   createdBy: Types.ObjectId;
 }
 

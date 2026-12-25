@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type NotificationDocument = Notification & Document;
 
@@ -48,7 +48,7 @@ export enum RecipientType {
 
 @Schema({ timestamps: true })
 export class Notification {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   @Prop({ required: true })
@@ -77,19 +77,19 @@ export class Notification {
   @Prop({ type: String, enum: RecipientType, required: true })
   recipientType: RecipientType;
 
-  @Prop({ type: [{ type: Types.ObjectId, refPath: 'recipientModel' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, refPath: 'recipientModel' }] })
   recipients: Types.ObjectId[];
 
   @Prop()
   recipientModel: string;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Class' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Class' }] })
   targetClasses: Types.ObjectId[];
 
   @Prop({ type: [String], default: [] })
   targetSections: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   sender: Types.ObjectId;
 
   @Prop({ type: [Object], default: [] })

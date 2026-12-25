@@ -1,19 +1,33 @@
+import cluster from 'node:cluster';
+import * as os from 'node:os';
+import { tenantContextMiddleware } from './database/tenant-context';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import compression from 'compression';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import * as mongoose from 'mongoose';
+import { Connection } from 'mongoose';
+import { getConnectionToken } from '@nestjs/mongoose';
+import { castAggregateMatch, tidyObjectIds } from './database/objectid-tidy';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { CORS_ORIGINS, HOST, NODE_ENV, PORT } from './constants';
+import { CORS_ORIGINS, HOST, IS_DEVELOPMENT, NODE_ENV, PORT } from './constants';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  // Aggregation $match stages cast ids like normal queries (must be set before models compile)
+  mongoose.plugin(castAggregateMatch);
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log'],
   });
+  // One-time repair of ids saved as text in the main database (school databases repair on first use)
+  await tidyObjectIds(app.get<Connection>(getConnectionToken()), (m) => logger.log(m));
+
+  // Every request gets its own school context (filled in after sign-in is checked)
+  app.use(tenantContextMiddleware);
 
   // Security middleware
   app.use(helmet());
@@ -23,8 +37,12 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
 
   // CORS configuration
+  // Listed origins always. In development also pages opened from this computer or the same Wi-Fi
+  // (phone previews of the app); production uses only CORS_ORIGINS.
+  const localNetwork = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
   app.enableCors({
-    origin: CORS_ORIGINS,
+    origin: (origin: string | undefined, done: (err: Error | null, allow?: boolean) => void) =>
+      done(null, !origin || CORS_ORIGINS.includes(origin) || (IS_DEVELOPMENT && localNetwork.test(origin))),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
@@ -101,4 +119,31 @@ async function bootstrap() {
   logger.log(`📚 API Documentation: http://${HOST}:${PORT}/api/docs`);
   logger.log(`🏠 Environment: ${NODE_ENV}`);
 }
-bootstrap();
+/**
+ * WEB_CONCURRENCY: how many server processes to run on this machine (default 1).
+ * "auto" uses one per CPU core. Node.js runs one request at a time per process, so on a
+ * multi-core server more processes answer more people at once. They share the port; only the
+ * first one runs the timed jobs, and a process that stops is started again.
+ */
+function processCount(): number {
+  const v = String(process.env.WEB_CONCURRENCY || '1').trim().toLowerCase();
+  if (v === 'auto') return Math.max(1, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length);
+  return Math.max(1, Math.min(64, Number(v) || 1));
+}
+
+const count = processCount();
+if (count > 1 && cluster.isPrimary) {
+  const log = new Logger('Cluster');
+  const start = (jobs: boolean) => {
+    const w = cluster.fork({ RUN_SCHEDULED_JOBS: jobs ? '1' : '0' });
+    (w as any).runsJobs = jobs;
+  };
+  for (let i = 0; i < count; i++) start(i === 0);
+  log.log(`Started ${count} server processes`);
+  cluster.on('exit', (w, code, signal) => {
+    log.warn(`A server process stopped (${signal || code}); starting a new one`);
+    start(!!(w as any).runsJobs);
+  });
+} else {
+  bootstrap();
+}

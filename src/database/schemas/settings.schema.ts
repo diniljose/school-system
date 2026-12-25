@@ -1,11 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type SettingsDocument = Settings & Document;
 
 @Schema({ timestamps: true })
 export class Settings {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true, unique: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true, unique: true })
   school: Types.ObjectId;
 
   @Prop({ type: Object })

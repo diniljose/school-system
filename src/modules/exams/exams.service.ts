@@ -1,3 +1,4 @@
+import { currentSchoolCode } from '../../database/tenant-context';
 import {
   Injectable,
   NotFoundException,
@@ -48,6 +49,37 @@ export class ExamsService {
     private tenantDatabaseService: TenantDatabaseService,
   ) {}
 
+  /** Exam model of the signed-in school (falls back to the main database). */
+  private async examModelOf(): Promise<Model<ExamDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ExamDocument>(code, 'Exam') : this.examModel;
+  }
+
+  /** Class model of the signed-in school (falls back to the main database). */
+  private async classModelOf(): Promise<Model<ClassDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ClassDocument>(code, 'Class') : this.classModel;
+  }
+
+  /** Subject model of the signed-in school (falls back to the main database). */
+  private async subjectModelOf(): Promise<Model<SubjectDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<SubjectDocument>(code, 'Subject') : this.subjectModel;
+  }
+
+  /** Student model of the signed-in school (falls back to the main database). */
+  private async studentModelOf(): Promise<Model<StudentDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<StudentDocument>(code, 'Student') : this.studentModel;
+  }
+
+  /** Attendance model of the signed-in school (falls back to the main database). */
+  private async attendanceModelOf(): Promise<Model<AttendanceDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AttendanceDocument>(code, 'Attendance') : this.attendanceModel;
+  }
+
+
   private async getStudentModel(
     context?: TenantContext,
   ): Promise<Model<StudentDocument>> {
@@ -57,7 +89,7 @@ export class ExamsService {
         'Student',
       );
     }
-    return this.studentModel;
+    return (await this.studentModelOf());
   }
 
   private async getClassModel(
@@ -69,7 +101,7 @@ export class ExamsService {
         'Class',
       );
     }
-    return this.classModel;
+    return (await this.classModelOf());
   }
 
   private async getSubjectModel(
@@ -81,7 +113,7 @@ export class ExamsService {
         'Subject',
       );
     }
-    return this.subjectModel;
+    return (await this.subjectModelOf());
   }
 
   private getAssessmentComponents(
@@ -183,7 +215,7 @@ export class ExamsService {
 
     const ExamModel = context?.isTenantUser && context?.schoolCode
       ? await this.tenantDatabaseService.getTenantModel<ExamDocument>(context.schoolCode, 'Exam')
-      : this.examModel;
+      : (await this.examModelOf());
     const exam = new ExamModel(examData);
     return exam.save();
   }
@@ -227,7 +259,7 @@ export class ExamsService {
 
     const ExamModel = context?.isTenantUser && context?.schoolCode
       ? await this.tenantDatabaseService.getTenantModel<ExamDocument>(context.schoolCode, 'Exam')
-      : this.examModel;
+      : (await this.examModelOf());
     const [exams, total] = await Promise.all([
       ExamModel
         .find(filter)
@@ -251,7 +283,7 @@ export class ExamsService {
   }
 
   async findOne(id: string, schoolId: string) {
-    const exam = await this.examModel
+    const exam = await (await this.examModelOf())
       .findOne({
         _id: new Types.ObjectId(id),
         school: new Types.ObjectId(schoolId),
@@ -267,7 +299,7 @@ export class ExamsService {
   }
 
   async update(id: string, updateExamDto: UpdateExamDto, schoolId: string, context?: TenantContext) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(id),
       school: new Types.ObjectId(schoolId),
     });
@@ -370,13 +402,13 @@ export class ExamsService {
       }));
     }
 
-    return this.examModel
+    return (await this.examModelOf())
       .findByIdAndUpdate(id, updateData, { new: true })
       .exec();
   }
 
   async remove(id: string, schoolId: string) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(id),
       school: new Types.ObjectId(schoolId),
     });
@@ -385,12 +417,12 @@ export class ExamsService {
       throw new NotFoundException('Exam not found');
     }
 
-    await this.examModel.findByIdAndDelete(id).exec();
+    await (await this.examModelOf()).findByIdAndDelete(id).exec();
     return { message: 'Exam deleted successfully' };
   }
 
   async assignToClass(examId: string, classId: string, schoolId: string) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(examId),
       school: new Types.ObjectId(schoolId),
     });
@@ -399,7 +431,7 @@ export class ExamsService {
       throw new NotFoundException('Exam not found');
     }
 
-    const classDoc = await this.classModel.findOne({
+    const classDoc = await (await this.classModelOf()).findOne({
       _id: new Types.ObjectId(classId),
       school: new Types.ObjectId(schoolId),
     });
@@ -421,7 +453,7 @@ export class ExamsService {
   }
 
   async removeFromClass(examId: string, classId: string, schoolId: string) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(examId),
       school: new Types.ObjectId(schoolId),
     });
@@ -451,7 +483,7 @@ export class ExamsService {
     schoolId: string,
     context?: TenantContext,
   ) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(examId),
       school: new Types.ObjectId(schoolId),
     });
@@ -520,7 +552,7 @@ export class ExamsService {
     scheduleDto: ExamScheduleDto,
     schoolId: string,
   ) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(examId),
       school: new Types.ObjectId(schoolId),
     });
@@ -555,7 +587,7 @@ export class ExamsService {
   }
 
   async removeSchedule(examId: string, scheduleId: string, schoolId: string) {
-    const exam = await this.examModel.findOne({
+    const exam = await (await this.examModelOf()).findOne({
       _id: new Types.ObjectId(examId),
       school: new Types.ObjectId(schoolId),
     });
@@ -579,7 +611,7 @@ export class ExamsService {
   }
 
   async getExamSchedule(examId: string, schoolId: string) {
-    const exam = await this.examModel
+    const exam = await (await this.examModelOf())
       .findOne({
         _id: new Types.ObjectId(examId),
         school: new Types.ObjectId(schoolId),
@@ -595,7 +627,7 @@ export class ExamsService {
   }
 
   async getExamTimetable(examId: string, schoolId: string) {
-    const exam = await this.examModel
+    const exam = await (await this.examModelOf())
       .findOne({
         _id: new Types.ObjectId(examId),
         school: new Types.ObjectId(schoolId),
@@ -627,7 +659,7 @@ export class ExamsService {
   }
 
   async getExamsByClass(classId: string, schoolId: string) {
-    const exams = await this.examModel
+    const exams = await (await this.examModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         classes: new Types.ObjectId(classId),
@@ -648,7 +680,7 @@ export class ExamsService {
     futureDate.setDate(futureDate.getDate() + days);
     futureDate.setHours(23, 59, 59, 999);
 
-    const exams = await this.examModel
+    const exams = await (await this.examModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         isActive: true,
@@ -688,7 +720,7 @@ export class ExamsService {
       filter.academicYear = new Types.ObjectId(academicYearId);
     }
 
-    const exams = await this.examModel
+    const exams = await (await this.examModelOf())
       .find(filter)
       .populate('academicYear', 'name year')
       .populate('classes', 'name grade')
@@ -761,7 +793,7 @@ export class ExamsService {
     examId: string,
     schoolId: string,
   ) {
-    const exam = await this.examModel
+    const exam = await (await this.examModelOf())
       .findOne({
         _id: new Types.ObjectId(examId),
         school: new Types.ObjectId(schoolId),
@@ -824,7 +856,7 @@ export class ExamsService {
     examId: string,
     schoolId: string,
   ) {
-    const student = await this.studentModel.findOne({
+    const student = await (await this.studentModelOf()).findOne({
       _id: new Types.ObjectId(studentId),
       school: new Types.ObjectId(schoolId),
     });
@@ -833,7 +865,7 @@ export class ExamsService {
       throw new NotFoundException('Student not found');
     }
 
-    const exam = await this.examModel
+    const exam = await (await this.examModelOf())
       .findOne({
         _id: new Types.ObjectId(examId),
         school: new Types.ObjectId(schoolId),
@@ -863,7 +895,7 @@ export class ExamsService {
         const nextDay = new Date(date);
         nextDay.setDate(nextDay.getDate() + 1);
 
-        const attendance = await this.attendanceModel.findOne({
+        const attendance = await (await this.attendanceModelOf()).findOne({
           school: new Types.ObjectId(schoolId),
           class: student.currentClass,
           section: student.currentSection,
@@ -925,7 +957,7 @@ export class ExamsService {
       filter.academicYear = new Types.ObjectId(academicYearId);
     }
 
-    const exams = await this.examModel
+    const exams = await (await this.examModelOf())
       .find(filter)
       .populate('academicYear', 'name year')
       .populate('classes', 'name grade')

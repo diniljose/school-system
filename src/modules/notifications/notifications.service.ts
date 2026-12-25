@@ -10,6 +10,7 @@ import { SendNotificationDto } from './dto/send-notification.dto';
 import { QueryNotificationDto } from './dto/query-notification.dto';
 import { AudienceDto } from './dto/audience.dto';
 import { NotificationAudienceService } from './notification-audience.service';
+import { runsScheduledJobs } from '../../common/utils/scheduled-jobs';
 
 /** The logged-in user, as put on the request by the JWT guard. */
 export interface Actor {
@@ -410,7 +411,7 @@ export class NotificationsService {
 
   @Cron('20 * * * * *', { name: 'notifications-scheduled' })
   async sendDue(): Promise<void> {
-    if (this.cronBusy || String(process.env.NOTIFICATION_SCHEDULER || '').toLowerCase() === 'off') return;
+    if (!runsScheduledJobs() || this.cronBusy || String(process.env.NOTIFICATION_SCHEDULER || '').toLowerCase() === 'off') return;
     this.cronBusy = true;
     try {
       const schools = await this.schoolModel.find({ status: SchoolStatus.ACTIVE }).select('code').lean();

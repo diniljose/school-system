@@ -180,7 +180,7 @@ export const STUDENT_ACTION_OPTIONS: StudentActionOption[] = [
   },
   {
     action: StudentAction.RETAIN,
-    label: 'Retain (Detain)',
+    label: 'Keep back (repeat class)',
     description: 'Keep student in same class next year',
     icon: '🔄',
     category: 'academic',
@@ -194,8 +194,8 @@ export const STUDENT_ACTION_OPTIONS: StudentActionOption[] = [
   // Enrollment Actions
   {
     action: StudentAction.ENROLL,
-    label: 'Enroll in Class',
-    description: 'Enroll student to a class and section',
+    label: 'Place in a class',
+    description: 'For students who have no class in this year yet',
     icon: '📋',
     category: 'enrollment',
     requiresClass: true,
@@ -220,8 +220,8 @@ export const STUDENT_ACTION_OPTIONS: StudentActionOption[] = [
   // Administrative Actions
   {
     action: StudentAction.TRANSFER_OUT,
-    label: 'Transfer Out',
-    description: 'Transfer student to another school',
+    label: 'Transfer to another school',
+    description: 'Opens Transfers: the student leaves when the transfer is completed and a certificate is issued',
     icon: '🏫',
     category: 'administrative',
     requiresClass: false,

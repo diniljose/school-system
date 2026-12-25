@@ -6,6 +6,7 @@ import { Model, Types } from 'mongoose';
 import { School, SchoolDocument, SchoolStatus } from '../../database/schemas/school.schema';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
 import { ALL_MODULE_KEYS, CORE_KEY, DEFAULT_PLANS, DEFAULT_SETTINGS, MODULE_CATALOG, ModuleDef } from './platform.catalog';
+import { runsScheduledJobs } from '../../common/utils/scheduled-jobs';
 
 export type Cycle = 'monthly' | 'yearly';
 export type PlanStatus = 'pending' | 'trial' | 'trial_ended' | 'active' | 'past_due' | 'suspended' | 'cancelled';
@@ -488,6 +489,11 @@ export class PlatformService implements OnModuleInit {
 
   /** Daily: end trials, bill new periods, mark late payers. Safe to run many times. */
   @Cron('0 15 1 * * *', { name: 'platform-billing' })
+  async scheduledBilling() {
+    if (!runsScheduledJobs()) return { skipped: true };
+    return this.runBilling();
+  }
+
   async runBilling(now = new Date()) {
     if (this.billingBusy) return { skipped: true };
     this.billingBusy = true;

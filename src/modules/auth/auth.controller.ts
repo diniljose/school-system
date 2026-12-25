@@ -161,6 +161,7 @@ export class AuthController {
       req.user.id,
       changePasswordDto.oldPassword,
       changePasswordDto.newPassword,
+      req.user.isTenantUser ? req.user.schoolCode : null,
     );
   }
 
@@ -303,6 +304,7 @@ export class AuthController {
       req.user.school,
       req.user.schoolCode,
       req.user.id,
+      req.user.role,
     );
   }
 
@@ -325,6 +327,7 @@ export class AuthController {
       req.user.schoolCode,
       req.user.id,
       reason,
+      req.user.role,
     );
   }
 

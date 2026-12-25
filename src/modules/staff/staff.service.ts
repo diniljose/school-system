@@ -136,7 +136,7 @@ export class StaffService {
     if (await User.findOne({ email }).lean()) throw new ConflictException('Someone already uses this email to sign in.');
     const u: any = await User.create({
       firstName: p.firstName, lastName: p.lastName || '-', email, phone: p.phone, password: await bcrypt.hash(p.password, 10),
-      role: this.baseRole(p.roleCode), roleCode: ENUM_ROLES.includes(p.roleCode) ? undefined : p.roleCode, isActive: true, permissions: [],
+      role: this.baseRole(p.roleCode), roleCode: ENUM_ROLES.includes(p.roleCode) ? undefined : p.roleCode, isActive: true, permissions: [], mustChangePassword: true,
     });
     return u;
   }
@@ -195,7 +195,7 @@ export class StaffService {
     if ((b.roleCode || b.isActive !== undefined || b.password) && !(await this.covers(caller, current))) throw new ForbiddenException('This person has more access than you, so you can’t change their access.');
     if (b.roleCode) { await this.assertCanGrant(caller, b.roleCode); u.role = this.baseRole(b.roleCode); u.roleCode = ENUM_ROLES.includes(b.roleCode) ? undefined : b.roleCode; }
     if (b.isActive !== undefined) u.isActive = !!b.isActive;
-    if (b.password) u.password = await bcrypt.hash(b.password, 10);
+    if (b.password) { u.password = await bcrypt.hash(b.password, 10); u.mustChangePassword = true; }
     await u.save();
     return { userId: String(u._id), created: false };
   }

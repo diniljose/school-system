@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type SubjectDocument = Subject & Document;
 
@@ -44,7 +44,7 @@ export const AssessmentComponentSchema =
 
 @Schema({ _id: false })
 export class ClassAssessmentScheme {
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
   @Prop({ type: [AssessmentComponentSchema], required: true })
@@ -71,7 +71,7 @@ export const AssessmentSchemeSchema =
 
 @Schema({ timestamps: true })
 export class Subject {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   @Prop({ required: true })
@@ -86,10 +86,10 @@ export class Subject {
   @Prop({ type: String, enum: SubjectType, required: true })
   type: SubjectType;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Class' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Class' }] })
   classes: Types.ObjectId[];
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Teacher' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Teacher' }] })
   teachers: Types.ObjectId[];
 
   @Prop({ default: 0 })

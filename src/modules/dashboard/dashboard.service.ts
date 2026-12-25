@@ -271,6 +271,8 @@ export class DashboardService {
 
     const [feeAgg] = await feeModel.aggregate([
       { $match: baseFilter },
+      // only the money fields: this reads every bill, so small rows keep it quick on big schools
+      { $project: { netAmount: 1, totalAmount: 1, paidAmount: 1, balanceAmount: 1, status: 1, dueDate: 1, student: 1, markedPaidAt: 1, updatedAt: 1, 'payments.amount': 1, 'payments.date': 1 } },
       {
         $facet: {
           overall: [
@@ -945,4 +947,4 @@ export class DashboardService {
       },
     };
   }
-}
+}

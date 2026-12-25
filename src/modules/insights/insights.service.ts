@@ -3,6 +3,7 @@ import { Model, Types } from 'mongoose';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
 import { analyseStudent, AttendanceCounts, ExamInfo, SubjectInfo } from './student-insights';
 import { analyseTeacher, SubjectMark, TeachingSlot } from './teacher-insights';
+import { studentYears, teacherYears, YearInfo } from './yearly';
 
 const DEFAULT_PASS = 40;
 
@@ -31,7 +32,7 @@ export class InsightsService {
     const years: any[] = await Year.find({ _id: { $in: [...new Set(exams.map(e => String(e.academicYear)).filter(Boolean))].map(i => new Types.ObjectId(i)) } }).select('name').lean();
     const yName = new Map(years.map(y => [String(y._id), y.name]));
     return exams
-      .map(e => ({ id: String(e._id), name: e.name || 'Exam', type: e.examType || '', date: e.startDate || e.createdAt || null, yearName: yName.get(String(e.academicYear)) || '' }))
+      .map(e => ({ id: String(e._id), name: e.name || 'Exam', type: e.examType || '', date: e.startDate || e.createdAt || null, yearName: yName.get(String(e.academicYear)) || '', yearId: e.academicYear ? String(e.academicYear) : '' }))
       .sort((a, b) => new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime());
   }
   private async subjectMap(code: string): Promise<Map<string, SubjectInfo>> {
@@ -39,6 +40,18 @@ export class InsightsService {
     const rows: any[] = await Subject.find({}).select('name code').lean();
     return new Map(rows.map(s => [String(s._id), { id: String(s._id), name: s.name, code: s.code || '' }]));
   }
+
+  /** All years, oldest first, with their stage relative to the current year */
+  private async yearList(code: string): Promise<YearInfo[]> {
+    const Year = await this.m(code, 'AcademicYear');
+    const ys: any[] = await Year.find({}).select('name startDate endDate isCurrent').sort({ startDate: 1 }).lean();
+    const cur = ys.find(y => y.isCurrent);
+    return ys.map(y => ({
+      id: String(y._id), name: y.name, startDate: y.startDate || null, endDate: y.endDate || null,
+      stage: y.isCurrent ? 'current' : !cur ? 'later' : new Date(y.startDate) < new Date(cur.startDate) ? 'past' : 'next',
+    }));
+  }
+  private static readonly OUTCOME: Record<string, string> = { promoted: 'Promoted', retained: 'Kept back', graduated: 'Graduated', passed: 'Passed', failed: 'Failed', transferred: 'Left the school', withdrawn: 'Withdrawn' };
 
   // ───────────────────────── student ─────────────────────────
 
@@ -102,10 +115,53 @@ export class InsightsService {
       if (a._id === 'present') counts.present += a.n; else if (a._id === 'late') counts.late += a.n; else if (a._id === 'absent') counts.absent += a.n;
       else if (a._id === 'half_day') counts.halfDay += a.n; else if (a._id === 'excused' || a._id === 'leave') counts.excused += a.n;
     }
-    return analyseStudent({
+    const result: any = analyseStudent({
       student: { id: String(st._id), name: `${st.firstName} ${st.lastName || ''}`.trim(), firstName: st.firstName, className: cls?.name || '', section: st.currentSection || '', photo: st.photo },
       passMark, exams, marks, subjects, classSubjectAvg, classExamAvg, rank, attendance: counts.total ? counts : null,
     });
+
+    // year by year: every academic year with results, attendance or a class
+    const Enrollment = await this.m(code, 'Enrollment');
+    const [years, attByYear, places] = await Promise.all([
+      this.yearList(code),
+      Attendance.aggregate([
+        { $match: { 'records.student': sid } }, { $unwind: '$records' }, { $match: { 'records.student': sid } },
+        { $group: { _id: { y: '$academicYear', s: '$records.status' }, n: { $sum: 1 } } },
+      ]),
+      Enrollment.find({ student: sid }).populate('class', 'name').sort({ updatedAt: 1 }).lean<any[]>(),
+    ]);
+    const attY = new Map<string, any>();
+    for (const g of attByYear as any[]) {
+      const k = String(g._id.y || ''); const a = attY.get(k) || { yearId: k, total: 0, present: 0, late: 0, halfDay: 0 };
+      a.total += g.n; if (g._id.s === 'present') a.present += g.n; else if (g._id.s === 'late') a.late += g.n; else if (g._id.s === 'half_day') a.halfDay += g.n;
+      attY.set(k, a);
+    }
+    const stageOf = new Map(years.map(y => [y.id, y.stage]));
+    const placeBy = new Map<string, any>();
+    for (const e of places) {
+      if (e.status === 'completed' && !e.result) continue; // an earlier class in the same year (moved)
+      const k = String(e.academicYear); const cur = placeBy.get(k);
+      if (!cur || e.status !== 'active' || cur.status === 'active') placeBy.set(k, e);
+    }
+    const placeRows = [...placeBy.entries()].map(([yearId, e]) => ({
+      yearId, className: e.class?.name || '', section: e.section || '',
+      outcome: InsightsService.OUTCOME[e.result] || InsightsService.OUTCOME[e.status] || (stageOf.get(yearId) === 'current' ? 'In class now' : stageOf.get(yearId) === 'past' ? '' : 'Class booked'),
+    }));
+    // a year with results but no class record: take the class from the results themselves
+    const examYearOf = new Map(exams.map(e => [e.id, e.yearId || '']));
+    const missing = new Map<string, string>();
+    for (const r of mine) { const y = examYearOf.get(String(r.exam)); if (y && !placeBy.has(y) && r.class) missing.set(y, String(r.class)); }
+    if (missing.size) {
+      const names: any[] = await Class.find({ _id: { $in: [...new Set(missing.values())].map(i => new Types.ObjectId(i)) } }).select('name').lean();
+      const nm = new Map(names.map(c => [String(c._id), c.name]));
+      for (const [y, c] of missing) placeRows.push({ yearId: y, className: nm.get(c) || '', section: '', outcome: '' });
+    }
+    result.years = studentYears({
+      years, examYear: new Map(exams.map(e => [e.id, e.yearId || ''])), examDate: new Map(exams.map(e => [e.id, new Date(e.date || 0).getTime()])),
+      marks, subjectName: new Map([...subjects.values()].map(x => [x.id, x.name])), classExamAvg, rank,
+      attendance: [...attY.values()], places: placeRows,
+    });
+    return result;
   }
 
   // ───────────────────────── teacher ─────────────────────────
@@ -159,14 +215,28 @@ export class InsightsService {
     const studentIds = [...new Set(raw.map(r => String(r.student)))].map(i => new Types.ObjectId(i));
     const studs: any[] = studentIds.length ? await Student.find({ _id: { $in: studentIds } }).select('firstName lastName currentSection').lean() : [];
     const secOf = new Map(studs.map(s => [String(s._id), s.currentSection || '']));
+    const exams = await this.examInfos(code, [...new Set(raw.map(r => String(r.exam)))].map(i => new Types.ObjectId(i)));
+    const examYear = new Map(exams.map(e => [e.id, e.yearId || '']));
+    // the section a student was in during the exam's year (not today's section), so past marks count for the right teacher
+    const Enrollment = await this.m(code, 'Enrollment');
+    const yearIds = [...new Set(exams.map(e => e.yearId).filter(Boolean))].map(i => new Types.ObjectId(i as string));
+    const enr: any[] = studentIds.length && yearIds.length ? await Enrollment.find({ student: { $in: studentIds }, academicYear: { $in: yearIds }, status: { $in: ['active', 'promoted', 'retained', 'passed', 'failed', 'completed', 'transferred', 'withdrawn'] } })
+      .select('student academicYear class section status').sort({ updatedAt: 1 }).lean() : [];
+    const secAt = new Map<string, string>();
+    for (const e of enr) secAt.set(`${e.student}|${e.academicYear}|${e.class}`, e.section || '');
     const marks: SubjectMark[] = raw.filter(r => Number.isFinite(r.pct)).map(r => ({
-      studentId: String(r.student), examId: String(r.exam), subjectId: String(r.subject), classId: String(r.class), section: secOf.get(String(r.student)) ?? '', pct: r.pct,
+      studentId: String(r.student), examId: String(r.exam), subjectId: String(r.subject), classId: String(r.class),
+      section: secAt.get(`${r.student}|${examYear.get(String(r.exam))}|${r.class}`) ?? secOf.get(String(r.student)) ?? '', pct: r.pct,
     }));
-    const exams = await this.examInfos(code, [...new Set(marks.map(m => m.examId))].map(i => new Types.ObjectId(i)));
 
-    return analyseTeacher({
+    const result: any = analyseTeacher({
       teacher: { id: String(t._id), name: `${t.firstName} ${t.lastName || ''}`.trim(), firstName: t.firstName, department: t.department, designation: t.designation, photo: t.photo },
       passMark, slots, exams, marks, studentNames: new Map(studs.map(s => [String(s._id), `${s.firstName} ${s.lastName || ''}`.trim()])),
     });
+    result.years = teacherYears({
+      years: await this.yearList(code), examYear, passMark, slots, marks,
+      examDate: new Map(exams.map(e => [e.id, new Date(e.date || 0).getTime()])),
+    });
+    return result;
   }
 }

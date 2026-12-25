@@ -1,20 +1,20 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type TransferDocument = Transfer & Document;
 
 @Schema({ timestamps: true })
 export class Transfer {
-  @Prop({ type: Types.ObjectId, ref: 'Student', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Student', required: true })
   student: Types.ObjectId;
 
   @Prop({ required: true })
   transferType: string; // 'in' or 'out'
 
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   fromSchool: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   toSchool: Types.ObjectId;
 
   @Prop()
@@ -58,11 +58,43 @@ export class Transfer {
   @Prop()
   remarks: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   processedBy: Types.ObjectId;
 
   @Prop()
-  status: string; // pending, approved, completed, cancelled
+  status: string; // pending, completed, cancelled
+
+  /** Where the student was when the transfer was started */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear' })
+  academicYear: Types.ObjectId;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class' })
+  class: Types.ObjectId;
+
+  @Prop()
+  section: string;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  completedBy: Types.ObjectId;
+
+  @Prop()
+  completedAt: Date;
+
+  /** Unpaid bills due after the leaving date that were removed on completion */
+  @Prop({ default: 0 })
+  removedBills: number;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  cancelledBy: Types.ObjectId;
+
+  @Prop()
+  cancelledAt: Date;
+
+  @Prop()
+  cancelReason: string;
 }
 
 export const TransferSchema = SchemaFactory.createForClass(Transfer);
+TransferSchema.index({ transferCertificateNumber: 1 }, { unique: true, partialFilterExpression: { transferCertificateNumber: { $type: 'string' } } });
+TransferSchema.index({ student: 1, status: 1 });
+TransferSchema.index({ status: 1, createdAt: -1 });

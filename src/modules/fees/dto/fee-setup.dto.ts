@@ -78,6 +78,19 @@ export class BulkCreateFeeStructuresDto {
   lateFeePenalty?: number;
 
   @IsOptional()
+  @IsIn(['percent', 'fixed'])
+  lateFeeType?: 'percent' | 'fixed';
+
+  @IsOptional()
+  @IsIn(['once', 'monthly', 'daily'])
+  lateFeeRepeat?: 'once' | 'monthly' | 'daily';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  lateFeeMax?: number;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(60)

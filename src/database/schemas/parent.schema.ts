@@ -1,11 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ParentDocument = Parent & Document;
 
 @Schema({ timestamps: true })
 export class Parent {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   @Prop({ required: true })
@@ -41,10 +41,10 @@ export class Parent {
     zipCode: string;
   };
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Student' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Student' }] })
   children: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   user: Types.ObjectId;
 
   @Prop({ default: true })

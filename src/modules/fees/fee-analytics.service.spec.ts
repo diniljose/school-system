@@ -61,7 +61,7 @@ describe('FeeAnalyticsService', () => {
     const holder: any = {};
     await make(holder).getAnalytics('GVS', { classId: '64b000000000000000000001' });
     expect(holder.pipeline[0].$match.class).toBeDefined();
-    expect(holder.pipeline[1].$facet.byGroup[0].$group._id).toEqual({ $ifNull: ['$section', 'No section'] });
+    expect(holder.pipeline.find((st: any) => st.$facet).$facet.byGroup[0].$group._id).toEqual({ $ifNull: ['$section', 'No section'] });
   });
 
   it('falls back to UTC for an invalid time zone and handles month rollover', () => {

@@ -60,6 +60,11 @@ export class QueryStudentDto {
   @IsIn(['yes'])
   noClass?: string;
 
+  @ApiPropertyOptional({ description: 'With noClass: new = never placed, earlier = not moved up from an earlier year, later = placed only for a later year' })
+  @IsOptional()
+  @IsIn(['new', 'earlier', 'later'])
+  notPlacedKind?: string;
+
   @ApiPropertyOptional({ enum: ['name', 'firstName', 'lastName', 'admissionNumber', 'rollNumber', 'class', 'createdAt'] })
   @IsOptional()
   @IsIn(['name', 'firstName', 'lastName', 'admissionNumber', 'rollNumber', 'class', 'createdAt', 'currentClass', 'status'])

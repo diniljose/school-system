@@ -90,11 +90,19 @@ export class AttendanceService {
     return this.academicYearModel;
   }
 
+  /** The current academic year, so a register only lists students placed in this year. */
+  private async currentYearId(context?: TenantContext): Promise<Types.ObjectId | null> {
+    const Year = await this.getAcademicYearModel(context);
+    const y: any = await Year.findOne({ isCurrent: true }).select('_id').lean();
+    return y?._id || null;
+  }
+
   private buildClassRosterFilter(
     classId: string,
     section: string | undefined,
     schoolId: string,
     context?: TenantContext,
+    yearId?: Types.ObjectId | null,
   ) {
     const conditions: Record<string, unknown>[] = [
       {
@@ -104,6 +112,9 @@ export class AttendanceService {
       },
       { status: 'active' },
     ];
+    // students not yet promoted into the current year are not on this year's register
+    // (records without a year are older data and count as the current year)
+    if (yearId) conditions.push({ $or: [{ currentAcademicYear: yearId }, { currentAcademicYear: null }, { currentAcademicYear: { $exists: false } }] });
     if (section) {
       conditions.push({ currentSection: section });
     }
@@ -152,6 +163,7 @@ export class AttendanceService {
       section,
       schoolId,
       context,
+      await this.currentYearId(context),
     );
     const [students, total] = await Promise.all([
       studentModel.collection
@@ -256,6 +268,7 @@ export class AttendanceService {
       section,
       schoolId,
       context,
+      await this.currentYearId(context),
     );
     const roster = await studentModel.collection
       .find(rosterFilter)

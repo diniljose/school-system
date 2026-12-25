@@ -7,6 +7,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { DashboardService } from './dashboard.service';
+import { DashboardTodayService } from './dashboard-today.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -17,7 +18,27 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly todayService: DashboardTodayService,
+  ) {}
+
+  @Get('today')
+  @RequirePermissions('dashboard:view')
+  @ApiOperation({ summary: 'Home dashboard: what needs attention today, today so far, next 7 days, trends (filled by what the user may see)' })
+  @ApiQuery({ name: 'upcomingDays', required: false, enum: [7, 14, 30] })
+  @ApiQuery({ name: 'attendanceDays', required: false, enum: [7, 14, 30, 90] })
+  @ApiQuery({ name: 'feeMonths', required: false, enum: [3, 6, 12] })
+  @ApiQuery({ name: 'only', required: false, enum: ['upcoming', 'attendanceTrend', 'feeTrend'], description: 'Work out just this chart' })
+  async getToday(
+    @Req() req: any,
+    @Query('upcomingDays') upcomingDays?: string,
+    @Query('attendanceDays') attendanceDays?: string,
+    @Query('feeMonths') feeMonths?: string,
+    @Query('only') only?: any,
+  ) {
+    return this.todayService.getToday(req.user || {}, new Date(), { upcomingDays: Number(upcomingDays), attendanceDays: Number(attendanceDays), feeMonths: Number(feeMonths), only });
+  }
 
   @Get('stats')
   @RequirePermissions('dashboard:view')

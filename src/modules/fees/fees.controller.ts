@@ -340,7 +340,7 @@ export class FeesController {
     const before: any = await this.feesService.getFeeStructureById(id, schoolCode);
     const r: any = await this.feesService.updateFeeStructure(id, dto, schoolCode);
     const onlyActive = Object.keys(dto || {}).every(k => k === 'isActive');
-    const keep = ['name', 'billingCycle', 'splitOption', 'dueDays', 'lateFeePenalty', 'components', 'description', 'isActive'];
+    const keep = ['name', 'billingCycle', 'splitOption', 'dueDays', 'lateFeePenalty', 'lateFeeType', 'lateFeeRepeat', 'lateFeeMax', 'gracePeriodDays', 'components', 'description', 'isActive'];
     const snap: any = {};
     for (const k of (onlyActive ? ['isActive'] : keep)) {
       const v = before?.[k];

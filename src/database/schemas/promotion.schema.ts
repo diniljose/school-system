@@ -1,33 +1,35 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { PromotionStatus } from '../../common/enums/student-status.enum';
 
 export type PromotionDocument = Promotion & Document;
 
 @Schema({ timestamps: true })
 export class Promotion {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   fromAcademicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   toAcademicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Student', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Student', required: true })
   student: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   fromClass: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  /** Empty for graduates (they leave after the last class) */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class' })
   toClass: Types.ObjectId;
 
-  @Prop({ required: true })
+  /** Empty for classes without sections */
+  @Prop({ default: '' })
   fromSection: string;
 
-  @Prop({ required: true })
+  @Prop({ default: '' })
   toSection: string;
 
   @Prop({
@@ -46,7 +48,7 @@ export class Promotion {
   @Prop()
   remarks: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   promotedBy: Types.ObjectId;
 
   @Prop()

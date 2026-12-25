@@ -1,3 +1,5 @@
+import { currentSchoolCode } from '../../database/tenant-context';
+import { TenantDatabaseService } from '../../database/tenant-database.service';
 import {
   Injectable,
   NotFoundException,
@@ -50,7 +52,63 @@ export class ReportsService {
     private academicYearModel: Model<AcademicYearDocument>,
     @InjectModel(Promotion.name)
     private promotionModel: Model<PromotionDocument>,
+    private tenantDatabaseService: TenantDatabaseService,
   ) {}
+
+  /** Student model of the signed-in school (falls back to the main database). */
+  private async studentModelOf(): Promise<Model<StudentDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<StudentDocument>(code, 'Student') : this.studentModel;
+  }
+
+  /** Class model of the signed-in school (falls back to the main database). */
+  private async classModelOf(): Promise<Model<ClassDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ClassDocument>(code, 'Class') : this.classModel;
+  }
+
+  /** Attendance model of the signed-in school (falls back to the main database). */
+  private async attendanceModelOf(): Promise<Model<AttendanceDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AttendanceDocument>(code, 'Attendance') : this.attendanceModel;
+  }
+
+  /** Fee model of the signed-in school (falls back to the main database). */
+  private async feeModelOf(): Promise<Model<FeeDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<FeeDocument>(code, 'Fee') : this.feeModel;
+  }
+
+  /** Exam model of the signed-in school (falls back to the main database). */
+  private async examModelOf(): Promise<Model<ExamDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ExamDocument>(code, 'Exam') : this.examModel;
+  }
+
+  /** Result model of the signed-in school (falls back to the main database). */
+  private async resultModelOf(): Promise<Model<ResultDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ResultDocument>(code, 'Result') : this.resultModel;
+  }
+
+  /** Teacher model of the signed-in school (falls back to the main database). */
+  private async teacherModelOf(): Promise<Model<TeacherDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<TeacherDocument>(code, 'Teacher') : this.teacherModel;
+  }
+
+  /** AcademicYear model of the signed-in school (falls back to the main database). */
+  private async academicYearModelOf(): Promise<Model<AcademicYearDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(code, 'AcademicYear') : this.academicYearModel;
+  }
+
+  /** Promotion model of the signed-in school (falls back to the main database). */
+  private async promotionModelOf(): Promise<Model<PromotionDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<PromotionDocument>(code, 'Promotion') : this.promotionModel;
+  }
+
 
   async generateStudentReport(
     studentId: string,
@@ -64,7 +122,7 @@ export class ReportsService {
       throw new BadRequestException('Invalid student or academic year ID');
     }
 
-    const student = await this.studentModel
+    const student = await (await this.studentModelOf())
       .findOne({
         _id: new Types.ObjectId(studentId),
         school: new Types.ObjectId(schoolId),
@@ -76,7 +134,7 @@ export class ReportsService {
       throw new NotFoundException('Student not found');
     }
 
-    const academicYear = await this.academicYearModel
+    const academicYear = await (await this.academicYearModelOf())
       .findOne({
         _id: new Types.ObjectId(academicYearId),
         school: new Types.ObjectId(schoolId),
@@ -88,7 +146,7 @@ export class ReportsService {
     }
 
     // Get attendance records
-    const attendanceRecords = await this.attendanceModel
+    const attendanceRecords = await (await this.attendanceModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -121,7 +179,7 @@ export class ReportsService {
       totalDays > 0 ? (totalPresent / totalDays) * 100 : 0;
 
     // Get exam results
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -132,7 +190,7 @@ export class ReportsService {
       .exec();
 
     // Get fee records
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -208,7 +266,7 @@ export class ReportsService {
       throw new BadRequestException('Invalid class or academic year ID');
     }
 
-    const classData = await this.classModel
+    const classData = await (await this.classModelOf())
       .findOne({
         _id: new Types.ObjectId(classId),
         school: new Types.ObjectId(schoolId),
@@ -226,7 +284,7 @@ export class ReportsService {
       currentAcademicYear: new Types.ObjectId(academicYearId),
     };
 
-    const students = await this.studentModel.find(filter).exec();
+    const students = await (await this.studentModelOf()).find(filter).exec();
 
     // Get attendance summary
     const attendanceFilter: any = {
@@ -239,7 +297,7 @@ export class ReportsService {
       attendanceFilter.section = section;
     }
 
-    const attendanceRecords = await this.attendanceModel
+    const attendanceRecords = await (await this.attendanceModelOf())
       .find(attendanceFilter)
       .exec();
 
@@ -264,7 +322,7 @@ export class ReportsService {
     }
 
     // Get exam results
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         class: new Types.ObjectId(classId),
@@ -339,7 +397,7 @@ export class ReportsService {
       if (endDate) filter.date.$lte = new Date(endDate);
     }
 
-    const attendanceRecords = await this.attendanceModel
+    const attendanceRecords = await (await this.attendanceModelOf())
       .find(filter)
       .populate('class', 'name')
       .exec();
@@ -431,7 +489,7 @@ export class ReportsService {
     startDate: Date,
     endDate: Date,
   ) {
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         'payments.date': {
@@ -511,7 +569,7 @@ export class ReportsService {
       throw new BadRequestException('Invalid exam ID');
     }
 
-    const exam = await this.examModel
+    const exam = await (await this.examModelOf())
       .findOne({
         _id: new Types.ObjectId(examId),
         school: new Types.ObjectId(schoolId),
@@ -523,7 +581,7 @@ export class ReportsService {
       throw new NotFoundException('Exam not found');
     }
 
-    const results = await this.resultModel
+    const results = await (await this.resultModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         exam: new Types.ObjectId(examId),
@@ -648,7 +706,7 @@ export class ReportsService {
       throw new BadRequestException('Invalid teacher or academic year ID');
     }
 
-    const teacher = await this.teacherModel
+    const teacher = await (await this.teacherModelOf())
       .findOne({
         _id: new Types.ObjectId(teacherId),
         school: new Types.ObjectId(schoolId),
@@ -699,7 +757,7 @@ export class ReportsService {
       throw new BadRequestException('Invalid academic year ID');
     }
 
-    const academicYear = await this.academicYearModel
+    const academicYear = await (await this.academicYearModelOf())
       .findOne({
         _id: new Types.ObjectId(academicYearId),
         school: new Types.ObjectId(schoolId),
@@ -711,25 +769,25 @@ export class ReportsService {
     }
 
     // Get total students
-    const totalStudents = await this.studentModel.countDocuments({
+    const totalStudents = await (await this.studentModelOf()).countDocuments({
       school: new Types.ObjectId(schoolId),
       status: 'active',
     });
 
     // Get total teachers
-    const totalTeachers = await this.teacherModel.countDocuments({
+    const totalTeachers = await (await this.teacherModelOf()).countDocuments({
       school: new Types.ObjectId(schoolId),
       isActive: true,
     });
 
     // Get total classes
-    const totalClasses = await this.classModel.countDocuments({
+    const totalClasses = await (await this.classModelOf()).countDocuments({
       school: new Types.ObjectId(schoolId),
       isActive: true,
     });
 
     // Fee collection summary
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -743,7 +801,7 @@ export class ReportsService {
     };
 
     // Attendance summary
-    const attendanceRecords = await this.attendanceModel
+    const attendanceRecords = await (await this.attendanceModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         academicYear: new Types.ObjectId(academicYearId),
@@ -795,7 +853,7 @@ export class ReportsService {
     };
 
     if (classId) {
-      const students = await this.studentModel
+      const students = await (await this.studentModelOf())
         .find({
           currentClass: new Types.ObjectId(classId),
           school: new Types.ObjectId(schoolId),
@@ -806,7 +864,7 @@ export class ReportsService {
       filter.student = { $in: students.map((s) => s._id) };
     }
 
-    const fees = await this.feeModel
+    const fees = await (await this.feeModelOf())
       .find(filter)
       .populate(
         'student',
@@ -860,7 +918,7 @@ export class ReportsService {
       throw new BadRequestException('Invalid academic year ID');
     }
 
-    const promotions = await this.promotionModel
+    const promotions = await (await this.promotionModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         fromAcademicYear: new Types.ObjectId(academicYearId),

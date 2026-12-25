@@ -6,7 +6,7 @@ import { forecastStudentPerformance } from '../results/student-performance-forec
  * their results point to. Pure function over plain data, so every case can be tested.
  */
 
-export interface ExamInfo { id: string; name: string; type: string; date: Date | null; yearName: string }
+export interface ExamInfo { id: string; name: string; type: string; date: Date | null; yearName: string; yearId?: string }
 export interface SubjectInfo { id: string; name: string; code: string }
 export interface StudentMark { examId: string; subjectId: string; pct: number }
 export interface AttendanceCounts { total: number; present: number; late: number; absent: number; halfDay: number; excused: number }

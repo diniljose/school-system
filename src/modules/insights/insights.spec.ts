@@ -167,3 +167,68 @@ describe('teacher analysis', () => {
     expect(r.slots[0].distribution.find((d: any) => d.key === 'fail').count).toBe(1);
   });
 });
+
+import { studentYears, teacherYears, YearInfo } from './yearly';
+
+describe('year by year', () => {
+  const years: YearInfo[] = [
+    { id: 'y1', name: '2024-25', startDate: new Date('2024-04-01'), endDate: new Date('2025-03-31'), stage: 'past' },
+    { id: 'y2', name: '2025-26', startDate: new Date('2025-04-01'), endDate: new Date('2026-03-31'), stage: 'past' },
+    { id: 'y3', name: '2026-27', startDate: new Date('2026-04-01'), endDate: new Date('2027-03-31'), stage: 'current' },
+    { id: 'y4', name: '2027-28', startDate: new Date('2027-04-01'), endDate: new Date('2028-03-31'), stage: 'next' },
+  ];
+  const examYear = new Map([['e1', 'y1'], ['e2', 'y2'], ['e3', 'y3']]);
+  const examDate = new Map([['e1', +new Date('2024-10-01')], ['e2', +new Date('2025-10-01')], ['e3', +new Date('2026-10-01')]]);
+
+  it('compares a student year by year, oldest first, and skips years without anything', () => {
+    const r = studentYears({
+      years, examYear, examDate,
+      marks: [
+        { examId: 'e1', subjectId: 'm', pct: 50 }, { examId: 'e1', subjectId: 'a', pct: 70 },
+        { examId: 'e2', subjectId: 'm', pct: 60 }, { examId: 'e2', subjectId: 'a', pct: 70 },
+        { examId: 'e3', subjectId: 'm', pct: 80 }, { examId: 'e3', subjectId: 'a', pct: 64 },
+      ],
+      subjectName: new Map([['m', 'Maths'], ['a', 'Arabic']]),
+      classExamAvg: new Map([['e1', 55], ['e2', 66], ['e3', 70]]),
+      rank: new Map([['e3', { rank: 3, size: 30 }]]),
+      attendance: [{ yearId: 'y3', total: 100, present: 90, late: 4, halfDay: 2 }],
+      places: [{ yearId: 'y1', className: 'Class 3', section: 'A', outcome: 'Promoted' }, { yearId: 'y3', className: 'Class 5', section: 'B', outcome: 'In class now' }],
+    });
+    expect(r.rows.map(x => x.year)).toEqual(['2024-25', '2025-26', '2026-27']);
+    expect(r.rows[0]).toMatchObject({ average: 60, classAverage: 55, vsClass: 5, className: 'Class 3', outcome: 'Promoted', change: null });
+    expect(r.rows[1].change).toBe(5);
+    expect(r.rows[2]).toMatchObject({ average: 72, change: 7, attendance: 95, rank: { rank: 3, size: 30 } });
+    expect(r.rows[2].best?.name).toBe('Maths');
+    expect(r.bySubject.find(s => s.subject === 'Maths')?.values).toEqual([50, 60, 80]);
+    expect(r.summary).toContain('went up');
+    expect(r.summary).toContain('Biggest improvement: Maths (+30)');
+    expect(r.summary).toContain('Biggest drop: Arabic (-6)');
+  });
+
+  it('says there is nothing to compare with one year of results', () => {
+    const r = studentYears({ years, examYear, examDate, marks: [{ examId: 'e3', subjectId: 'm', pct: 70 }], subjectName: new Map(), classExamAvg: new Map(), rank: new Map(), attendance: [], places: [] });
+    expect(r.rows).toHaveLength(1);
+    expect(r.summary).toContain('2026-27 only');
+  });
+
+  it('gives a teacher only the marks of their own sections in each year, and compares with other teachers', () => {
+    const r = teacherYears({
+      years, examYear, examDate, passMark: 40,
+      slots: [{ classId: 'c5', className: 'Class 5', section: 'A', subjectId: 'm', subjectName: 'Maths', from: new Date('2025-04-01'), to: null }],
+      marks: [
+        { studentId: 's1', examId: 'e1', subjectId: 'm', classId: 'c5', section: 'A', pct: 90 }, // before the teacher came
+        { studentId: 's1', examId: 'e2', subjectId: 'm', classId: 'c5', section: 'A', pct: 60 },
+        { studentId: 's2', examId: 'e2', subjectId: 'm', classId: 'c5', section: 'A', pct: 30 },
+        { studentId: 's3', examId: 'e2', subjectId: 'm', classId: 'c5', section: 'B', pct: 50 }, // another teacher's section
+        { studentId: 's1', examId: 'e3', subjectId: 'm', classId: 'c6', section: 'A', pct: 70 }, // moved up, someone else teaches
+        { studentId: 's4', examId: 'e3', subjectId: 'm', classId: 'c5', section: 'A', pct: 75 },
+      ],
+    });
+    const y2 = r.rows.find(x => x.year === '2025-26')!;
+    expect(y2).toMatchObject({ students: 2, average: 45, passRate: 50, othersAverage: 50, vsOthers: -5 });
+    const y3 = r.rows.find(x => x.year === '2026-27')!;
+    expect(y3).toMatchObject({ students: 1, average: 75, othersAverage: 70, change: 30 });
+    expect(r.rows.find(x => x.year === '2024-25')?.average ?? null).toBeNull();
+    expect(r.summary).toContain('45% in 2025-26 and 75% in 2026-27');
+  });
+});

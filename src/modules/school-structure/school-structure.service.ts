@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Model, Types } from 'mongoose';
+import { backfillEnrollments, IN_CLASS } from '../../database/enrollment-sync';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
 
 /**
@@ -60,14 +61,18 @@ export class SchoolStructureService {
       if (!tById.has(String(a.teacher))) continue;
       ct.set(`${a.class}|${a.section || ''}`, { teacherId: String(a.teacher), assignmentId: String(a._id) });
     }
-    for (const c of classes as any[]) for (const s of c.sections || []) {
-      const k = `${c._id}|${s.name}`;
-      if (!ct.has(k) && s.classTeacher && tById.has(String(s.classTeacher))) ct.set(k, { teacherId: String(s.classTeacher) });
-    }
-    for (const t of teachers as any[]) {
-      if (!t.classTeacherOf) continue;
-      const k = `${t.classTeacherOf}|${t.classTeacherSection || ''}`;
-      if (!ct.has(k) && classById.has(String(t.classTeacherOf))) ct.set(k, { teacherId: String(t._id) });
+    // the older fields only describe today, so they are used for the current year only
+    const isCurrent = !year || !!year.isCurrent;
+    if (isCurrent) {
+      for (const c of classes as any[]) for (const s of c.sections || []) {
+        const k = `${c._id}|${s.name}`;
+        if (!ct.has(k) && s.classTeacher && tById.has(String(s.classTeacher))) ct.set(k, { teacherId: String(s.classTeacher) });
+      }
+      for (const t of teachers as any[]) {
+        if (!t.classTeacherOf) continue;
+        const k = `${t.classTeacherOf}|${t.classTeacherSection || ''}`;
+        if (!ct.has(k) && classById.has(String(t.classTeacherOf))) ct.set(k, { teacherId: String(t._id) });
+      }
     }
 
     // subject teachers per class+section
@@ -82,24 +87,68 @@ export class SchoolStructureService {
     return { teachers, tById, classes, classById, ct, subj, sectionsOf };
   }
 
-  /** Active students per class+section (with boys/girls). */
-  private async studentCounts(code: string) {
-    const Student = await this.m(code, 'Student');
-    const rows = await Student.aggregate([
-      { $match: { status: 'active' } },
-      { $group: { _id: { c: '$currentClass', s: { $ifNull: ['$currentSection', ''] }, g: '$gender' }, n: { $sum: 1 }, parents: { $sum: { $size: { $ifNull: ['$parents', []] } } } } },
-    ]);
+  /**
+   * Students per class+section in one academic year (with boys/girls), from that year's enrollments.
+   * `notPlaced` = active students with no class in that year (e.g. not promoted into a new year yet).
+   */
+  private async studentCounts(code: string, year?: any) {
+    const [Student, Enrollment] = await Promise.all([this.m(code, 'Student'), this.m(code, 'Enrollment')]);
+    await backfillEnrollments(Student.db).catch(() => undefined);
     const map = new Map<string, { students: number; boys: number; girls: number; parents: number }>();
-    let noClass = 0;
+    if (!year?._id) return { map, noClass: 0 };
+    // one place per student this year: the active enrollment, else the latest one (a section change leaves
+    // an older record). Plain reads of just these fields; for 10,000 students this is several times quicker
+    // than sorting and joining inside the database.
+    const best = new Map<string, any>();
+    const enr = await Enrollment.collection
+      .find({ academicYear: year._id, status: { $in: IN_CLASS } }, { projection: { student: 1, class: 1, section: 1, status: 1, updatedAt: 1 } })
+      .toArray();
+    for (const e of enr) {
+      const k = String(e.student);
+      const cur = best.get(k);
+      const better = !cur
+        || (e.status === 'active' && cur.status !== 'active')
+        || ((e.status === 'active') === (cur.status === 'active') && new Date(e.updatedAt || 0) > new Date(cur.updatedAt || 0));
+      if (better) best.set(k, e);
+    }
+    const places = [...best.values()].map((e: any) => ({ _id: e.student, class: e.class, section: e.section }));
+    // students' gender, status and parent count in one read, joined here
+    const people = (await Student.collection
+      .find({}, { projection: { gender: 1, status: 1, parents: 1 } })
+      .toArray())
+      .filter((x: any) => best.has(String(x._id)))
+      .map((x: any) => ({ _id: x._id, gender: x.gender, status: x.status, np: Array.isArray(x.parents) ? x.parents.length : 0 }));
+    const who = new Map<string, any>(people.map((x: any) => [String(x._id), x]));
+    const grouped = new Map<string, any>();
+    for (const e of places) {
+      const st = who.get(String(e._id));
+      if (!st || st.status === 'pending_approval' || st.status === 'rejected') continue;
+      const key = `${e.class ?? ''}|${e.section ?? ''}|${st.gender ?? ''}`;
+      const g = grouped.get(key) || { _id: { c: e.class, s: e.section ?? '', g: st.gender }, n: 0, parents: 0 };
+      g.n += 1; g.parents += st.np || 0;
+      grouped.set(key, g);
+    }
+    const rows = [...grouped.values()];
+    let placed = 0;
     for (const r of rows) {
-      if (!r._id.c) { noClass += r.n; continue; }
+      placed += r.n;
+      if (!r._id.c) continue;
       const k = `${r._id.c}|${r._id.s || ''}`;
       const v = map.get(k) || { students: 0, boys: 0, girls: 0, parents: 0 };
       v.students += r.n; v.parents += r.parents || 0;
       if (r._id.g === 'male') v.boys += r.n; else if (r._id.g === 'female') v.girls += r.n;
       map.set(k, v);
     }
-    return { map, noClass };
+    // the current year and later years can have students "waiting" for a class (a past year is history)
+    let noClass = 0;
+    const cur: any = year.isCurrent ? year : await (Student.db.models['AcademicYear'] as any)?.findOne({ isCurrent: true }).select('startDate').lean();
+    if (year.isCurrent || (cur?.startDate && year.startDate && new Date(year.startDate) > new Date(cur.startDate))) {
+      // active students minus the active ones who have a place this year (no 10,000-id $nin list)
+      const active = await Student.countDocuments({ status: 'active' });
+      const placedActive = people.reduce((n: number, x: any) => n + (x.status === 'active' ? 1 : 0), 0);
+      noClass = Math.max(0, active - placedActive);
+    }
+    return { map, noClass, placed };
   }
 
   private async staffCounts(code: string) {
@@ -114,7 +163,7 @@ export class SchoolStructureService {
   async classesOverview(code: string, yearId?: string) {
     const year = await this.resolveYear(code, yearId);
     const [{ tById, classes, ct, subj, sectionsOf }, counts, Subject, staff] = await Promise.all([
-      this.assignments(code, year), this.studentCounts(code), this.m(code, 'Subject'), this.staffCounts(code),
+      this.assignments(code, year), this.studentCounts(code, year), this.m(code, 'Subject'), this.staffCounts(code),
     ]);
     const subjects = await Subject.find({ isActive: { $ne: false } }).select('name code type').sort({ name: 1 }).lean();
     const subById = new Map<string, any>(subjects.map((s: any) => [String(s._id), s]));
@@ -154,7 +203,7 @@ export class SchoolStructureService {
         sections, hasSections: !!c.sections?.length,
       };
     });
-    return { academicYear: year ? { _id: String(year._id), name: year.name } : null, totals, staff, subjects: subjects.map((s: any) => ({ _id: String(s._id), name: s.name, code: s.code })), classes: out };
+    return { academicYear: year ? { _id: String(year._id), name: year.name, isCurrent: !!year.isCurrent } : null, totals, staff, subjects: subjects.map((s: any) => ({ _id: String(s._id), name: s.name, code: s.code })), classes: out };
   }
 
   /** Make one teacher the class teacher of a section (or clear it with teacherId = null). */
@@ -275,7 +324,7 @@ export class SchoolStructureService {
     const Teacher = await this.m(code, 'Teacher');
     const Subject = await this.m(code, 'Subject');
     const [{ classById, ct, subj }, counts, subjects] = await Promise.all([
-      this.assignments(code, year), this.studentCounts(code), Subject.find({}).select('name code').lean(),
+      this.assignments(code, year), this.studentCounts(code, year), Subject.find({}).select('name code').lean(),
     ]);
     const subById = new Map<string, any>(subjects.map((s: any) => [String(s._id), s]));
 
@@ -341,7 +390,7 @@ export class SchoolStructureService {
     const limit = Math.min(Math.max(Number(q.limit) || 24, 1), 200);
     const page = Math.max(Number(q.page) || 1, 1);
     const total = list.length;
-    return { data: list.slice((page - 1) * limit, page * limit), total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)), facets, academicYear: year ? { _id: String(year._id), name: year.name } : null };
+    return { data: list.slice((page - 1) * limit, page * limit), total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)), facets, academicYear: year ? { _id: String(year._id), name: year.name, isCurrent: !!year.isCurrent } : null };
   }
 
   // ───────────────────────── students ─────────────────────────

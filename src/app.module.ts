@@ -1,5 +1,9 @@
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { FamilyScopeInterceptor } from './common/interceptors/family-scope.interceptor';
+import { SchoolCacheInterceptor } from './common/interceptors/school-cache.interceptor';
 import { TuitionModule } from './modules/tuition/tuition.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { AppAccessModule } from './modules/app-access/app-access.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { SchoolStructureModule } from './modules/school-structure/school-structure.module';
 import { PlatformModule } from './modules/platform/platform.module';
@@ -86,6 +90,7 @@ import { AppService } from './app.service';
     PlatformModule,
     SchoolStructureModule,
     StaffModule,
+    AppAccessModule,
     InsightsModule,
     TuitionModule,
     SubscriptionsModule,
@@ -117,6 +122,11 @@ import { AppService } from './app.service';
     SearchModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_INTERCEPTOR, useClass: FamilyScopeInterceptor },
+    // after the family check, so a refused request never reaches the cache
+    { provide: APP_INTERCEPTOR, useClass: SchoolCacheInterceptor },
+  ],
 })
 export class AppModule {}

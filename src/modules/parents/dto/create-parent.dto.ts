@@ -15,6 +15,7 @@ import {
   IsMongoId,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { NewFamilyLoginDto } from '../../app-access/app-access.dto';
 
 class AddressDto {
   @ApiPropertyOptional()
@@ -44,6 +45,12 @@ class AddressDto {
 }
 
 export class CreateParentDto {
+  @ApiPropertyOptional({ type: NewFamilyLoginDto, description: 'Give app access straight away (email defaults to their contact email)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NewFamilyLoginDto)
+  login?: NewFamilyLoginDto;
+
   @ApiProperty()
   @IsNotEmpty()
   @IsString()

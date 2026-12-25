@@ -1,12 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { StudentStatus } from '../../common/enums/student-status.enum';
+import { addEnrollmentHooks } from '../enrollment-sync';
 
 export type StudentDocument = Student & Document;
 
 @Schema({ timestamps: true })
 export class Student {
-  @Prop({ type: Types.ObjectId, ref: 'School', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School', required: true })
   school: Types.ObjectId;
 
   @Prop({ required: true })
@@ -73,10 +74,10 @@ export class Student {
     distanceKm?: number;
   };
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear' })
   currentAcademicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class' })
   currentClass: Types.ObjectId;
 
   @Prop({ type: String })
@@ -91,10 +92,10 @@ export class Student {
   @Prop({ type: String, enum: StudentStatus, default: StudentStatus.ACTIVE })
   status: StudentStatus;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Parent' }] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Parent' }] })
   parents: Types.ObjectId[];
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   user: Types.ObjectId; // Associated login
 
   // Academic History - tracks all class enrollments
@@ -142,6 +143,8 @@ export class Student {
 }
 
 export const StudentSchema = SchemaFactory.createForClass(Student);
+// keep one enrollment per student per academic year in step with currentClass / currentSection / currentAcademicYear
+addEnrollmentHooks(StudentSchema);
 
 // Compound unique index for admission number per school
 StudentSchema.index({ school: 1, admissionNumber: 1 }, { unique: true });
@@ -152,3 +155,5 @@ StudentSchema.index({ currentClass: 1, status: 1, currentSection: 1 });
 StudentSchema.index({ school: 1, lastName: 1, firstName: 1 });
 StudentSchema.index({ school: 1, status: 1, createdAt: -1 });
 StudentSchema.index({ school: 1, guardianPhone: 1 });
+// per-school database: newest students first, filtered by status
+StudentSchema.index({ status: 1, createdAt: -1 });

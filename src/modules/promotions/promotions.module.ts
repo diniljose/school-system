@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PromotionsService } from './promotions.service';
 import { PromotionsController } from './promotions.controller';
+import { YearEndController } from './year-end.controller';
+import { YearEndService } from './year-end.service';
 import {
   Promotion,
   PromotionSchema,
@@ -29,8 +31,8 @@ import {
       { name: Attendance.name, schema: AttendanceSchema },
     ]),
   ],
-  controllers: [PromotionsController],
-  providers: [PromotionsService],
+  controllers: [PromotionsController, YearEndController],
+  providers: [PromotionsService, YearEndService],
   exports: [PromotionsService],
 })
 export class PromotionsModule {}

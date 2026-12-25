@@ -15,6 +15,7 @@ import {
   Injectable,
   UnauthorizedException,
   BadRequestException,
+  ForbiddenException,
   Logger,
   Optional,
 } from '@nestjs/common';
@@ -32,6 +33,7 @@ import {
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { LoginDto } from './dto/login.dto';
+import { makeStartingPassword } from '../app-access/app-access.service';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterSchoolDto } from './dto/register-school.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -68,6 +70,7 @@ export class AuthService {
 
     // Collect all possible login options for this email
     const loginOptions: any[] = [];
+    let paused = false;
     
     // Step 1: Check if this is a Platform Admin (stored in main DB)
     const platformAdmin = (await this.usersService.findByEmail(email)) as UserDocument;
@@ -95,6 +98,7 @@ export class AuthService {
     for (const school of schoolsToCheck) {
       try {
         const user = await this.tenantDatabaseService.findTenantUserByEmail(school.code, email);
+        if (user && !user.isActive && (await bcrypt.compare(password, user.password))) paused = true;
         if (user && user.isActive) {
           const isPasswordValid = await bcrypt.compare(password, user.password);
           if (isPasswordValid) {
@@ -114,6 +118,7 @@ export class AuthService {
 
     // No valid login options
     if (loginOptions.length === 0) {
+      if (paused) throw new UnauthorizedException('Your app access is paused. Please ask the school office.');
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -174,7 +179,7 @@ export class AuthService {
     }
 
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('Account is deactivated');
+      throw new UnauthorizedException('Your app access is paused. Please ask the school office.');
     }
 
     return this.completeLogin(user, school, isFromTenantDb);
@@ -217,6 +222,9 @@ export class AuthService {
     // Update last login
     if (!isFromTenantDb) {
       await this.usersService.updateLastLogin(user._id.toString());
+    } else if (school?.code) {
+      const U = await this.tenantDatabaseService.getTenantModel<any>(school.code, 'User');
+      await U.updateOne({ _id: user._id }, { $set: { lastLogin: new Date() } }).catch(() => undefined);
     }
 
     // Get merged permissions from user + role (must be done BEFORE token generation)
@@ -274,6 +282,7 @@ export class AuthService {
         roleCode: user.roleCode,
         permissions: permissions,
         school: schoolInfo,
+        mustChangePassword: !!user.mustChangePassword,
       },
       ...tokens,
     };
@@ -363,6 +372,7 @@ export class AuthService {
       avatar: user.avatar,
       phone: user.phone,
       lastLogin: user.lastLogin,
+      mustChangePassword: !!user.mustChangePassword,
     };
   }
 
@@ -918,24 +928,28 @@ export class AuthService {
     userId: string,
     oldPassword: string,
     newPassword: string,
+    schoolCode?: string | null,
   ) {
-    const user = (await this.usersService.findByIdWithPassword(
-      userId,
-    )) as UserDocument;
+    const model: any = schoolCode
+      ? await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'User')
+      : null;
+    const user: any = model ? await model.findById(userId) : await this.usersService.findByIdWithPassword(userId);
 
     if (!user) {
       throw new BadRequestException('User not found');
     }
 
     const isPasswordValid = await bcrypt.compare(oldPassword, user.password);
-
     if (!isPasswordValid) {
       throw new BadRequestException('Current password is incorrect');
     }
+    if (await bcrypt.compare(newPassword, user.password)) {
+      throw new BadRequestException('Choose a password different from the current one');
+    }
 
-    // Pass already hashed password - updatePassword should NOT hash again
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    await this.usersService.updatePasswordDirect(userId, hashedPassword);
+    if (model) await model.updateOne({ _id: user._id }, { $set: { password: hashedPassword, mustChangePassword: false } });
+    else await this.usersService.updatePasswordDirect(userId, hashedPassword);
 
     await this.createAuditLog(
       user.school,
@@ -944,6 +958,7 @@ export class AuthService {
       'User',
       user._id,
       'Password changed',
+      schoolCode || undefined,
     );
 
     return { message: 'Password changed successfully' };
@@ -1243,6 +1258,33 @@ export class AuthService {
   // STUDENT APPROVAL WORKFLOW
   // ════════════════════════════════════════════════════════════════════════════
 
+  /**
+   * Classes a teacher may approve admissions for: those they are class teacher of (this year's
+   * assignments, or the teacher written on the class section). null = no limit (principal, office).
+   */
+  private async approvalClassScope(schoolCode: string, role?: string, userId?: string): Promise<string[] | null> {
+    if (role !== UserRole.CLASS_TEACHER && role !== UserRole.TEACHER) return null;
+    const [UserModel, ClassModel, CTA, YearModel] = await Promise.all(
+      ['User', 'Class', 'ClassTeacherAssignment', 'AcademicYear'].map(n => this.tenantDatabaseService.getTenantModel<any>(schoolCode, n)),
+    );
+    const u: any = userId ? await (UserModel as any).findById(userId).select('profile profileModel').lean() : null;
+    const teacherId = u?.profileModel === 'Teacher' && u?.profile ? String(u.profile) : null;
+    if (!teacherId) return [];
+    const year: any = await (YearModel as any).findOne({ isCurrent: true }).select('_id').lean();
+    const [assigned, written] = await Promise.all([
+      (CTA as any).find({ teacher: new Types.ObjectId(teacherId), isActive: { $ne: false }, isClassTeacher: { $ne: false }, ...(year ? { academicYear: year._id } : {}) }).select('class').lean(),
+      (ClassModel as any).find({ 'sections.classTeacher': { $in: [new Types.ObjectId(teacherId), teacherId] } }).select('_id').lean(),
+    ]);
+    return [...new Set([...assigned.map((a: any) => String(a.class)), ...written.map((c: any) => String(c._id))])];
+  }
+
+  private async assertApprovalScope(schoolCode: string, role: string | undefined, userId: string, classId: any) {
+    const scope = await this.approvalClassScope(schoolCode, role, userId);
+    if (scope && !scope.includes(String(classId))) {
+      throw new ForbiddenException('You can only approve or reject students for the class you are class teacher of.');
+    }
+  }
+
   async getPendingStudents(
     schoolId: string,
     schoolCode: string,
@@ -1258,13 +1300,12 @@ export class AuthService {
     );
 
     const filter: any = { status: StudentStatus.PENDING_APPROVAL };
-    
-    // Class teachers only see students for their assigned class
-    if (role === UserRole.CLASS_TEACHER && classId) {
-      filter.currentClass = classId;
-    } else if (classId) {
-      filter.currentClass = classId;
-    }
+
+    // Class teachers only see students for the classes they are class teacher of
+    const scope = await this.approvalClassScope(schoolCode, role, userId);
+    const wanted = classId ? [classId] : null;
+    const allowed = scope ? (wanted ? wanted.filter(c => scope.includes(String(c))) : scope) : wanted;
+    if (allowed) filter.currentClass = { $in: allowed.filter(c => Types.ObjectId.isValid(String(c))).map(c => new Types.ObjectId(String(c))) };
 
     const students = await StudentModel.find(filter)
       .populate('currentClass', 'name grade')
@@ -1294,6 +1335,7 @@ export class AuthService {
     schoolId: string,
     schoolCode: string,
     approvedById: string,
+    role?: string,
   ) {
     const { StudentStatus } = await import('../../common/enums/student-status.enum');
     
@@ -1315,6 +1357,7 @@ export class AuthService {
     if (studentDoc.status !== StudentStatus.PENDING_APPROVAL) {
       throw new BadRequestException('Student is not pending approval');
     }
+    await this.assertApprovalScope(schoolCode, role, approvedById, studentDoc.currentClass);
 
     // Create user account for student
     const email = studentDoc.contact?.email;
@@ -1332,6 +1375,8 @@ export class AuthService {
       role: UserRole.STUDENT,
       school: schoolId,
       isActive: true,
+      profile: studentDoc._id,
+      profileModel: 'Student',
     });
 
     // Update student status and link user
@@ -1353,6 +1398,8 @@ export class AuthService {
     await studentDoc.save();
 
     // Create parent if info provided
+    let parentPassword = '';
+    let parentLoginEmail = '';
     if (studentDoc.metadata?.parentInfo) {
       try {
         const parentInfo = studentDoc.metadata.parentInfo;
@@ -1371,11 +1418,18 @@ export class AuthService {
           children: [studentDoc._id],
         });
 
-        // Create parent user account if email provided
-        if (parentInfo.email) {
+        // Create parent user account if email provided and free: a one-off starting password,
+        // shown once to the person approving, which the parent must change at first sign-in
+        const parentEmail = String(parentInfo.email || '').trim().toLowerCase();
+        if (parentEmail && !(await UserModel.exists({ email: parentEmail }))) {
+          parentPassword = makeStartingPassword();
+          parentLoginEmail = parentEmail;
           const parentUser = await UserModel.create({
-            email: parentInfo.email,
-            password: await bcrypt.hash('Parent@123', 10), // Default password
+            email: parentEmail,
+            password: await bcrypt.hash(parentPassword, 10),
+            mustChangePassword: true,
+            profile: parent._id,
+            profileModel: 'Parent',
             firstName: parentInfo.firstName,
             lastName: parentInfo.lastName,
             role: UserRole.PARENT,
@@ -1409,6 +1463,7 @@ export class AuthService {
           admissionNumber: studentDoc.admissionNumber,
           email,
         },
+        parentLogin: parentPassword ? { email: parentLoginEmail, password: parentPassword } : null,
       },
     };
   }
@@ -1419,6 +1474,7 @@ export class AuthService {
     schoolCode: string,
     rejectedById: string,
     reason: string,
+    role?: string,
   ) {
     const { StudentStatus } = await import('../../common/enums/student-status.enum');
     
@@ -1436,6 +1492,7 @@ export class AuthService {
     if (studentDoc.status !== StudentStatus.PENDING_APPROVAL) {
       throw new BadRequestException('Student is not pending approval');
     }
+    await this.assertApprovalScope(schoolCode, role, rejectedById, studentDoc.currentClass);
 
     studentDoc.status = StudentStatus.REJECTED;
     studentDoc.metadata = {

@@ -25,9 +25,13 @@ import { Parent, ParentSchema } from '../../database/schemas/parent.schema';
 import { Result, ResultSchema } from '../../database/schemas/result.schema';
 import { AuditLog, AuditLogSchema } from '../../database/schemas/audit-log.schema';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { School, SchoolSchema } from '../../database/schemas/school.schema';
+import { DashboardTodayService } from './dashboard-today.service';
+import { FeesModule } from '../fees/fees.module';
 
 @Module({
   imports: [
+    FeesModule,
     MongooseModule.forFeature([
       { name: Student.name, schema: StudentSchema },
       { name: Teacher.name, schema: TeacherSchema },
@@ -42,10 +46,11 @@ import { TenantDatabaseService } from '../../database/tenant-database.service';
       { name: Parent.name, schema: ParentSchema },
       { name: Result.name, schema: ResultSchema },
       { name: AuditLog.name, schema: AuditLogSchema },
+      { name: School.name, schema: SchoolSchema },
     ]),
   ],
   controllers: [DashboardController],
-  providers: [DashboardService, TenantDatabaseService],
+  providers: [DashboardService, DashboardTodayService, TenantDatabaseService],
   exports: [DashboardService],
 })
 export class DashboardModule {}

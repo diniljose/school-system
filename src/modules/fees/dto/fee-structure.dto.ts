@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsMongoId, IsEnum, IsNumber, IsArray, IsBoolean, IsOptional, ValidateNested, Min, ArrayMinSize } from 'class-validator';
+import { IsString, IsNotEmpty, IsMongoId, IsEnum, IsNumber, IsArray, IsBoolean, IsOptional, ValidateNested, Min, ArrayMinSize, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
   BillingCycle,
@@ -88,6 +88,19 @@ export class CreateFeeStructureDto {
   @Min(0)
   lateFeePenalty?: number = 0;
 
+  @IsOptional()
+  @IsIn(['percent', 'fixed'])
+  lateFeeType?: 'percent' | 'fixed';
+
+  @IsOptional()
+  @IsIn(['once', 'monthly', 'daily'])
+  lateFeeRepeat?: 'once' | 'monthly' | 'daily';
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  lateFeeMax?: number;
+
   @IsNumber()
   @IsOptional()
   @Min(0)
@@ -126,6 +139,19 @@ export class UpdateFeeStructureDto {
   @IsOptional()
   @Min(0)
   lateFeePenalty?: number;
+
+  @IsOptional()
+  @IsIn(['percent', 'fixed'])
+  lateFeeType?: 'percent' | 'fixed';
+
+  @IsOptional()
+  @IsIn(['once', 'monthly', 'daily'])
+  lateFeeRepeat?: 'once' | 'monthly' | 'daily';
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  lateFeeMax?: number;
 
   @IsNumber()
   @IsOptional()

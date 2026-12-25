@@ -4,7 +4,7 @@
  * Stored in each tenant database for school-specific assignments
  */
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ClassTeacherAssignmentDocument = ClassTeacherAssignment & Document;
 
@@ -13,13 +13,13 @@ export type ClassTeacherAssignmentDocument = ClassTeacherAssignment & Document;
   collection: 'class_teacher_assignments',
 })
 export class ClassTeacherAssignment {
-  @Prop({ type: Types.ObjectId, ref: 'Teacher', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Teacher', required: true })
   teacher: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class', required: true })
   class: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
   @Prop()
@@ -31,7 +31,7 @@ export class ClassTeacherAssignment {
   @Prop({ default: true })
   isActive: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   assignedBy?: Types.ObjectId;
 
   @Prop()

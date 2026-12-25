@@ -11,6 +11,7 @@ import { FeeAdjustmentsService } from './fee-adjustments.service';
 import { FeeAdjustmentsController } from './fee-adjustments.controller';
 import { FeeCollectionService } from './fee-collection.service';
 import { FeeCollectionController } from './fee-collection.controller';
+import { FeeLateService } from './fee-late.service';
 import { FeeActivityService } from './fee-activity.service';
 import { FeeActivityController } from './fee-activity.controller';
 import { School, SchoolSchema } from '../../database/schemas/school.schema';
@@ -37,7 +38,7 @@ import { DatabaseModule } from '../../database/database/database.module';
     ]),
   ],
   controllers: [FeesController, FeeAnalyticsController, FeeSetupController, FeeAdjustmentsController, FeeCollectionController, FeeActivityController],
-  providers: [FeesService, FeeAnalyticsService, FeeSetupService, FeeAutoBillingService, FeeAdjustmentsService, FeeCollectionService, FeeActivityService],
-  exports: [FeesService, FeeAnalyticsService],
+  providers: [FeeLateService, FeesService, FeeAnalyticsService, FeeSetupService, FeeAutoBillingService, FeeAdjustmentsService, FeeCollectionService, FeeActivityService],
+  exports: [FeesService, FeeAnalyticsService, FeeLateService],
 })
 export class FeesModule {}

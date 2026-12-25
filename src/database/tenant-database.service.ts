@@ -10,6 +10,7 @@ import { MONGODB_URI } from '../constants';
 
 // Import schemas for tenant databases
 import { UserSchema } from './schemas/user.schema';
+import { addEmbeddedIdHooks, EMBEDDED_IDS, tidyObjectIds } from './objectid-tidy';
 import { StudentSchema } from './schemas/student.schema';
 import { TeacherSchema } from './schemas/teacher.schema';
 import { ParentSchema } from './schemas/parent.schema';
@@ -67,6 +68,9 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   StaffMember: StaffMemberSchema,
   TeachingHistory: TeachingHistorySchema,
 };
+
+// Ids inside free-form lists (attendance marks, result subjects …) are saved and searched as real ids
+for (const [name, paths] of Object.entries(EMBEDDED_IDS)) if (TENANT_SCHEMAS[name]) addEmbeddedIdHooks(TENANT_SCHEMAS[name], paths);
 
 @Injectable()
 export class TenantDatabaseService implements OnModuleDestroy {
@@ -179,6 +183,9 @@ export class TenantDatabaseService implements OnModuleDestroy {
       }
     }
     
+    // One-time repair of ids saved as text (runs once per school database)
+    await tidyObjectIds(connection, (m) => this.logger.log(m));
+
     // Verify the requested model exists
     if (!connection.models[modelName]) {
       throw new Error(`Model not found after registration: ${modelName}`);
@@ -224,7 +231,9 @@ export class TenantDatabaseService implements OnModuleDestroy {
    */
   async findTenantUserByEmail(schoolCode: string, email: string): Promise<any> {
     const UserModel = await this.getTenantModel<any>(schoolCode, 'User');
-    return UserModel.findOne({ email }).exec();
+    const e = String(email || '').trim();
+    // emails are saved in lower case; older accounts may not be
+    return (await UserModel.findOne({ email: e.toLowerCase() }).exec()) || (e !== e.toLowerCase() ? UserModel.findOne({ email: e }).exec() : null);
   }
 
   /**

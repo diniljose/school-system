@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { FeeStatus } from '../../common/enums/student-status.enum';
 import { BillingCycle } from './fee-structure.schema';
 
@@ -17,22 +17,22 @@ export enum FeePeriodType {
 
 @Schema({ timestamps: true })
 export class Fee {
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   school: Types.ObjectId;  // Only for main DB
 
-  @Prop({ type: Types.ObjectId, ref: 'AcademicYear', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AcademicYear', required: true })
   academicYear: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Student', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Student', required: true })
   student: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Class' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Class' })
   class: Types.ObjectId;
 
   @Prop()
   section: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'FeeStructure' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'FeeStructure' })
   feeStructure: Types.ObjectId;  // Reference to the template used
 
   @Prop({ type: String, enum: FeePeriodType, default: FeePeriodType.MONTHLY })
@@ -113,13 +113,17 @@ export class Fee {
   adjustmentDiscount: number;
 
   /** One-off changes made on this bill: discount, fine, waive */
+  /** The plan's late fee once it was added (percent, amount, what was owed, grace days, when). Set once; never charged twice. */
+  @Prop({ type: Object })
+  lateFee?: { percent: number; amount: number; on: number; graceDays: number; plan?: Types.ObjectId; appliedAt: Date };
+
   @Prop({ type: [Object], default: [] })
   changeLog: { id?: string; type: string; amount: number; reason: string; by?: Types.ObjectId; at: Date }[];
 
   @Prop({ default: false })
   isCustom: boolean;  // True if this is a custom fee for individual student (not from template)
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   markedPaidBy: Types.ObjectId;  // Who marked this as paid
 
   @Prop()
@@ -135,3 +139,9 @@ FeeSchema.index({ school: 1, status: 1 });
 FeeSchema.index({ school: 1, dueDate: 1 });
 FeeSchema.index({ class: 1, section: 1, academicYear: 1 });
 FeeSchema.index({ feeStructure: 1 });
+// each school has its own database, so these lead with the fields the queries filter on (no `school`)
+FeeSchema.index({ status: 1, dueDate: 1 });
+FeeSchema.index({ student: 1, dueDate: 1 });
+FeeSchema.index({ academicYear: 1, status: 1 });
+FeeSchema.index({ year: -1, month: -1, dueDate: -1 });
+FeeSchema.index({ 'payments.date': -1 });

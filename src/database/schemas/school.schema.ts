@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type SchoolDocument = School & Document;
 
@@ -79,7 +79,7 @@ export class School {
     onlinePayment: boolean;
   };
 
-  @Prop({ type: Types.ObjectId, ref: 'Subscription' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subscription' })
   subscription: Types.ObjectId;
 
   @Prop({ default: true })
@@ -128,7 +128,7 @@ export class School {
   /**
    * Super Admin who approved/rejected
    */
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   approvedBy: Types.ObjectId;
 
   /**

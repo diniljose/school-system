@@ -1,3 +1,5 @@
+import { currentSchoolCode } from '../../database/tenant-context';
+import { moveToNextYear } from '../../database/year-moves';
 import {
   Injectable,
   NotFoundException,
@@ -57,22 +59,60 @@ export class PromotionsService {
     private tenantDatabaseService: TenantDatabaseService,
   ) {}
 
+  /** Result model of the signed-in school (falls back to the main database). */
+  private async resultModelOf(): Promise<Model<ResultDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ResultDocument>(code, 'Result') : this.resultModel;
+  }
+
+  /** Attendance model of the signed-in school (falls back to the main database). */
+  private async attendanceModelOf(): Promise<Model<AttendanceDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AttendanceDocument>(code, 'Attendance') : this.attendanceModel;
+  }
+
+
+  /** Promotion model of the signed-in school (falls back to the main database). */
+  private async promotionModelOf(): Promise<Model<PromotionDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<PromotionDocument>(code, 'Promotion') : this.promotionModel;
+  }
+
+  /** Student model of the signed-in school (falls back to the main database). */
+  private async studentModelOf(): Promise<Model<StudentDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<StudentDocument>(code, 'Student') : this.studentModel;
+  }
+
+  /** Class model of the signed-in school (falls back to the main database). */
+  private async classModelOf(): Promise<Model<ClassDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<ClassDocument>(code, 'Class') : this.classModel;
+  }
+
+  /** AcademicYear model of the signed-in school (falls back to the main database). */
+  private async academicYearModelOf(): Promise<Model<AcademicYearDocument>> {
+    const code = currentSchoolCode();
+    return code ? this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(code, 'AcademicYear') : this.academicYearModel;
+  }
+
+
   async checkEligibility(studentId: string, fromAcademicYear: string, schoolCode?: string) {
     const StudentModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<StudentDocument>(schoolCode, 'Student')
-      : this.studentModel;
+      : (await this.studentModelOf());
     const ClassModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<ClassDocument>(schoolCode, 'Class')
-      : this.classModel;
+      : (await this.classModelOf());
     const AcademicYearModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(schoolCode, 'AcademicYear')
-      : this.academicYearModel;
+      : (await this.academicYearModelOf());
     const ResultModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<ResultDocument>(schoolCode, 'Result')
-      : this.resultModel;
+      : (await this.resultModelOf());
     const AttendanceModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<AttendanceDocument>(schoolCode, 'Attendance')
-      : this.attendanceModel;
+      : (await this.attendanceModelOf());
     const student = await StudentModel.findById(studentId);
     if (!student) {
       throw new NotFoundException('Student not found');
@@ -159,17 +199,17 @@ export class PromotionsService {
   }
 
   async promoteStudent(dto: PromoteStudentDto, promotedBy: string) {
-    const student = await this.studentModel.findById(dto.studentId);
+    const student = await (await this.studentModelOf()).findById(dto.studentId);
     if (!student) {
       throw new NotFoundException('Student not found');
     }
 
     const [fromClass, toClass, fromAcademicYear, toAcademicYear] =
       await Promise.all([
-        this.classModel.findById(dto.fromClass),
-        this.classModel.findById(dto.toClass),
-        this.academicYearModel.findById(dto.fromAcademicYear),
-        this.academicYearModel.findById(dto.toAcademicYear),
+        (await this.classModelOf()).findById(dto.fromClass),
+        (await this.classModelOf()).findById(dto.toClass),
+        (await this.academicYearModelOf()).findById(dto.fromAcademicYear),
+        (await this.academicYearModelOf()).findById(dto.toAcademicYear),
       ]);
 
     if (!fromClass) {
@@ -185,7 +225,7 @@ export class PromotionsService {
       throw new NotFoundException('To academic year not found');
     }
 
-    const existingPromotion = await this.promotionModel.findOne({
+    const existingPromotion = await (await this.promotionModelOf()).findOne({
       student: new Types.ObjectId(dto.studentId),
       fromAcademicYear: new Types.ObjectId(dto.fromAcademicYear),
       status: PromotionStatus.PROMOTED,
@@ -219,10 +259,10 @@ export class PromotionsService {
       promotedAt: new Date(),
     };
 
-    const promotion = new this.promotionModel(promotionData);
+    const promotion = new (await this.promotionModelOf())(promotionData);
     await promotion.save();
 
-    await this.studentModel.findByIdAndUpdate(dto.studentId, {
+    await (await this.studentModelOf()).findByIdAndUpdate(dto.studentId, {
       currentClass: new Types.ObjectId(dto.toClass),
       currentSection: dto.toSection,
       currentAcademicYear: new Types.ObjectId(dto.toAcademicYear),
@@ -232,14 +272,14 @@ export class PromotionsService {
   }
 
   async retainStudent(dto: RetainStudentDto, retainedBy: string) {
-    const student = await this.studentModel.findById(dto.studentId);
+    const student = await (await this.studentModelOf()).findById(dto.studentId);
     if (!student) {
       throw new NotFoundException('Student not found');
     }
 
     const [classData, academicYear] = await Promise.all([
-      this.classModel.findById(dto.classId),
-      this.academicYearModel.findById(dto.academicYear),
+      (await this.classModelOf()).findById(dto.classId),
+      (await this.academicYearModelOf()).findById(dto.academicYear),
     ]);
 
     if (!classData) {
@@ -271,7 +311,7 @@ export class PromotionsService {
       promotedAt: new Date(),
     };
 
-    const retention = new this.promotionModel(promotionData);
+    const retention = new (await this.promotionModelOf())(promotionData);
     await retention.save();
 
     return retention;
@@ -280,16 +320,16 @@ export class PromotionsService {
   async bulkPromote(dto: BulkPromoteDto, promotedBy: string, schoolCode?: string) {
     const ClassModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<ClassDocument>(schoolCode, 'Class')
-      : this.classModel;
+      : (await this.classModelOf());
     const AcademicYearModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<AcademicYearDocument>(schoolCode, 'AcademicYear')
-      : this.academicYearModel;
+      : (await this.academicYearModelOf());
     const StudentModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<StudentDocument>(schoolCode, 'Student')
-      : this.studentModel;
+      : (await this.studentModelOf());
     const PromotionModel = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<PromotionDocument>(schoolCode, 'Promotion')
-      : this.promotionModel;
+      : (await this.promotionModelOf());
     const [fromClass, toClass, fromAcademicYear, toAcademicYear] =
       await Promise.all([
         ClassModel.findById(dto.classId),
@@ -311,15 +351,19 @@ export class PromotionsService {
       throw new NotFoundException('To academic year not found');
     }
 
+    // students placed in the "from" year; older records may not have a year at all, which means the current year
+    const yearMatch: any[] = [{ currentAcademicYear: new Types.ObjectId(dto.fromAcademicYear) }];
+    if ((fromAcademicYear as any).isCurrent) yearMatch.push({ currentAcademicYear: null }, { currentAcademicYear: { $exists: false } });
     const students = await StudentModel
       .find({
-        school: fromClass.school,
+        ...(schoolCode ? {} : { school: fromClass.school }),
         currentClass: new Types.ObjectId(dto.classId),
-        currentSection: dto.section,
-        currentAcademicYear: new Types.ObjectId(dto.fromAcademicYear),
+        ...(dto.section ? { currentSection: dto.section } : {}),
+        $or: yearMatch,
         status: StudentStatus.ACTIVE,
       })
       .exec();
+    const EnrollmentModel = schoolCode ? await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'Enrollment') : null;
 
     if (students.length === 0) {
       throw new NotFoundException(
@@ -375,10 +419,12 @@ export class PromotionsService {
 
         await PromotionModel.create(promotionData);
 
-        await StudentModel.findByIdAndUpdate(student._id, {
-          currentClass: new Types.ObjectId(dto.toClassId),
-          currentSection: dto.toSection,
-          currentAcademicYear: new Types.ObjectId(dto.toAcademicYear),
+        // result for the ending year + next year's place (the student moves when that year becomes current)
+        await moveToNextYear(StudentModel.db, {
+          student, fromYear: dto.fromAcademicYear, toYear: dto.toAcademicYear, fromClass: dto.classId,
+          fromSection: student.currentSection || dto.section || '', toClass: dto.toClassId,
+          toSection: dto.toSection || dto.section || student.currentSection || '', outcome: 'promoted',
+          percentage: eligibility.averagePercentage, remarks: dto.remarks, by: promotedBy,
         });
 
         results.promoted++;
@@ -399,12 +445,12 @@ export class PromotionsService {
     section: string,
     academicYearId: string,
   ) {
-    const classData = await this.classModel.findById(classId);
+    const classData = await (await this.classModelOf()).findById(classId);
     if (!classData) {
       throw new NotFoundException('Class not found');
     }
 
-    const students = await this.studentModel
+    const students = await (await this.studentModelOf())
       .find({
         currentClass: new Types.ObjectId(classId),
         currentSection: section,
@@ -446,12 +492,12 @@ export class PromotionsService {
   }
 
   async getPromotionHistory(studentId: string) {
-    const student = await this.studentModel.findById(studentId);
+    const student = await (await this.studentModelOf()).findById(studentId);
     if (!student) {
       throw new NotFoundException('Student not found');
     }
 
-    const promotions = await this.promotionModel
+    const promotions = await (await this.promotionModelOf())
       .find({ student: new Types.ObjectId(studentId) })
       .populate('fromClass', 'name grade')
       .populate('toClass', 'name grade')
@@ -477,7 +523,7 @@ export class PromotionsService {
       const promotions = await PromotionModel.find({}).sort({ createdAt: -1 }).exec();
       return { data: promotions };
     }
-    const promotions = await this.promotionModel
+    const promotions = await (await this.promotionModelOf())
       .find({ school: new Types.ObjectId(schoolId) })
       .sort({ createdAt: -1 })
       .exec();
@@ -485,7 +531,7 @@ export class PromotionsService {
   }
 
   async getPendingPromotions(schoolId: string, academicYearId: string) {
-    const promotions = await this.promotionModel
+    const promotions = await (await this.promotionModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         fromAcademicYear: new Types.ObjectId(academicYearId),
@@ -500,7 +546,7 @@ export class PromotionsService {
   }
 
   async getPromotionStatistics(schoolId: string, academicYearId: string) {
-    const promotions = await this.promotionModel
+    const promotions = await (await this.promotionModelOf())
       .find({
         school: new Types.ObjectId(schoolId),
         fromAcademicYear: new Types.ObjectId(academicYearId),
@@ -541,7 +587,7 @@ export class PromotionsService {
   }
 
   async undoPromotion(promotionId: string) {
-    const promotion = await this.promotionModel.findById(promotionId);
+    const promotion = await (await this.promotionModelOf()).findById(promotionId);
     if (!promotion) {
       throw new NotFoundException('Promotion not found');
     }
@@ -550,13 +596,13 @@ export class PromotionsService {
       throw new BadRequestException('Can only undo promoted students');
     }
 
-    await this.studentModel.findByIdAndUpdate(promotion.student, {
+    await (await this.studentModelOf()).findByIdAndUpdate(promotion.student, {
       currentClass: promotion.fromClass,
       currentSection: promotion.fromSection,
       currentAcademicYear: promotion.fromAcademicYear,
     });
 
-    await this.promotionModel.findByIdAndDelete(promotionId);
+    await (await this.promotionModelOf()).findByIdAndDelete(promotionId);
 
     return { message: 'Promotion undone successfully' };
   }

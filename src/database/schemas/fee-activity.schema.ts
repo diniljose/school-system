@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type FeeActivityDocument = FeeActivity & Document;
 
@@ -20,20 +20,20 @@ export class FeeActivity {
   @Prop()
   detail?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Student', index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Student', index: true })
   student?: Types.ObjectId;
 
   @Prop() studentName?: string;
   @Prop() className?: string;
   @Prop() admissionNumber?: string;
 
-  @Prop({ type: [Types.ObjectId], default: [] })
+  @Prop({ type: [MongooseSchema.Types.ObjectId], default: [] })
   feeIds: Types.ObjectId[];
 
   @Prop({ default: 0 })
   amount: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   by?: Types.ObjectId;
 
   @Prop() byName?: string;

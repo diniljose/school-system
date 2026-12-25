@@ -3,7 +3,7 @@
  * Tracks all important actions in the system for accountability
  */
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type AuditLogDocument = AuditLog & Document;
 
@@ -30,10 +30,10 @@ export enum AuditAction {
 
 @Schema({ timestamps: true })
 export class AuditLog {
-  @Prop({ type: Types.ObjectId, ref: 'School' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'School' })
   school: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   user: Types.ObjectId;
 
   @Prop({ type: String, enum: AuditAction, required: true })
@@ -42,7 +42,7 @@ export class AuditLog {
   @Prop({ required: true })
   resource: string; // e.g., 'Student', 'Fee', 'Attendance'
 
-  @Prop({ type: Types.ObjectId })
+  @Prop({ type: MongooseSchema.Types.ObjectId })
   resourceId: Types.ObjectId;
 
   @Prop({ type: Object })
