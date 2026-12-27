@@ -606,6 +606,28 @@ export class DashboardService {
   }
 
   /**
+   * % of school days marked present or late since a date. Attendance is saved per class and day,
+   * with one line per student, so a student's own line is picked out of each register.
+   * The daily register counts; a subject period is used only on a day without one.
+   */
+  private async attendanceRate(attendanceModel: any, studentId: string, since: Date): Promise<number | null> {
+    if (!Types.ObjectId.isValid(studentId)) return null;
+    const sid = new Types.ObjectId(studentId);
+    const rows: any[] = await attendanceModel.find({ 'records.student': sid, date: { $gte: since } }).select('date subject records').lean();
+    const byDay = new Map<string, { status: string; subject: boolean }>();
+    for (const r of rows) {
+      const mine = (r.records || []).find((x: any) => String(x.student) === studentId);
+      if (!mine?.status) continue;
+      const d = new Date(r.date); const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const cur = byDay.get(k);
+      if (!cur || (cur.subject && !r.subject)) byDay.set(k, { status: mine.status, subject: !!r.subject });
+    }
+    if (!byDay.size) return null;
+    const ok = [...byDay.values()].filter(v => v.status === 'present' || v.status === 'late').length;
+    return Math.round((ok / byDay.size) * 100);
+  }
+
+  /**
    * Get student dashboard data
    * Returns attendance rate, current grade, upcoming exams count, fee status, and pending fee amount
    */
@@ -658,29 +680,18 @@ export class DashboardService {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     
-    const attendanceRecords = await attendanceModel.find({
-      student: studentId,
-      date: { $gte: thirtyDaysAgo },
-    });
-
-    let attendanceRate: number | null = null;
-    if (attendanceRecords.length > 0) {
-      const presentCount = attendanceRecords.filter(
-        (a: any) => a.status === 'present' || a.status === 'late'
-      ).length;
-      attendanceRate = Math.round((presentCount / attendanceRecords.length) * 100);
-    }
+    const attendanceRate: number | null = await this.attendanceRate(attendanceModel, String(studentId), thirtyDaysAgo);
 
     // Get current grade from latest result
     let currentGrade: string | null = null;
     const latestResult = await resultModel
-      .findOne({ student: studentId })
+      .findOne({ student: studentId, isPublished: true })
       .sort({ createdAt: -1 })
       .select('grade percentage');
     
     if (latestResult) {
-      currentGrade = (latestResult as any).grade || 
-        (latestResult as any).percentage ? `${Math.round((latestResult as any).percentage)}%` : null;
+      const pct = (latestResult as any).percentage;
+      currentGrade = (latestResult as any).grade || (pct != null ? `${Math.round(pct)}%` : null);
     }
 
     // Count upcoming exams for student's class
@@ -891,27 +902,17 @@ export class DashboardService {
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         
-        const attendanceRecords = await attendanceModel.find({
-          student: childId,
-          date: { $gte: thirtyDaysAgo },
-        });
-
-        let attendance = 0;
-        if (attendanceRecords.length > 0) {
-          const presentCount = attendanceRecords.filter(
-            (a: any) => a.status === 'present' || a.status === 'late'
-          ).length;
-          attendance = Math.round((presentCount / attendanceRecords.length) * 100);
-        }
+        const attendance = (await this.attendanceRate(attendanceModel, String(childId), thirtyDaysAgo)) ?? 0;
 
         // Get latest grade
         const latestResult = await resultModel
-          .findOne({ student: childId })
+          .findOne({ student: childId, isPublished: true })
           .sort({ createdAt: -1 })
           .select('grade percentage rank');
 
         return {
           id: (student as any)._id.toString(),
+          _id: (student as any)._id.toString(), // the website links use _id
           name: `${student.firstName} ${student.lastName}`,
           class: (student.currentClass as any)?.name || 'N/A',
           section: (student as any).currentSection || '',
@@ -947,4 +948,4 @@ export class DashboardService {
       },
     };
   }
-}
+}

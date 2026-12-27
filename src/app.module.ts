@@ -6,6 +6,7 @@ import { StaffModule } from './modules/staff/staff.module';
 import { AppAccessModule } from './modules/app-access/app-access.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { SchoolStructureModule } from './modules/school-structure/school-structure.module';
+import { MyClassModule } from './modules/my-class/my-class.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -89,6 +90,7 @@ import { AppService } from './app.service';
     SchoolsModule,
     PlatformModule,
     SchoolStructureModule,
+    MyClassModule,
     StaffModule,
     AppAccessModule,
     InsightsModule,

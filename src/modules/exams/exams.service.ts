@@ -130,7 +130,7 @@ export class ExamsService {
     );
   }
 
-  async create(createExamDto: CreateExamDto, schoolId: string, context?: TenantContext) {
+  async create(createExamDto: CreateExamDto, schoolId: string, context?: TenantContext, meta?: { createdBy?: string; createdByName?: string; scope?: string }) {
     const startDate = new Date(createExamDto.startDate);
     const endDate = new Date(createExamDto.endDate);
 
@@ -139,6 +139,9 @@ export class ExamsService {
     }
 
     const examData: any = {
+      ...(meta?.createdBy && Types.ObjectId.isValid(String(meta.createdBy)) ? { createdBy: new Types.ObjectId(String(meta.createdBy)) } : {}),
+      ...(meta?.createdByName ? { createdByName: meta.createdByName } : {}),
+      scope: meta?.scope === 'teacher' ? 'teacher' : 'school',
       school: new Types.ObjectId(schoolId),
       academicYear: new Types.ObjectId(createExamDto.academicYear),
       name: createExamDto.name,
@@ -729,7 +732,9 @@ export class ExamsService {
       .exec();
 
     // Filter schedule items to only include relevant class/section
-    return exams.map((exam) => {
+    // a test with papers only for other sections (e.g. a teacher's test for 5A) is not for this section
+    return exams.filter((exam) => !(exam.schedule || []).length || (exam.schedule || []).some((x: any) =>
+      String(x.class?._id || x.class) === classId && (!x.section || x.section === section))).map((exam) => {
       const examObj = exam.toObject();
       examObj.schedule = examObj.schedule.filter(
         (s: any) =>

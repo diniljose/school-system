@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AttendanceService } from './attendance.service';
 import { AttendanceController } from './attendance.controller';
+import { SchoolStructureModule } from '../school-structure/school-structure.module';
 import {
   Attendance,
   AttendanceSchema,
@@ -15,6 +16,7 @@ import {
 
 @Module({
   imports: [
+    SchoolStructureModule,
     MongooseModule.forFeature([
       { name: Attendance.name, schema: AttendanceSchema },
       { name: Student.name, schema: StudentSchema },

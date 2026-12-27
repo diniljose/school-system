@@ -1,4 +1,6 @@
+import { SubjectTeachingService } from './subject-teaching.service';
 import {
+  Optional,
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -39,6 +41,7 @@ export class SubjectsService {
     @InjectModel(Teacher.name) private teacherModel: Model<TeacherDocument>,
     private tenantDatabaseService: TenantDatabaseService,
     private activityLogger: ActivityLoggerService,
+    @Optional() private teaching?: SubjectTeachingService,
   ) {}
 
   private async getSubjectModel(
@@ -460,6 +463,21 @@ export class SubjectsService {
       : (subject.classes || []).map((id) => id.toString());
     await this.validateClassAssignments(nextClassIds, schoolId, context);
 
+    // classes being taken off: refuse while their timetable / upcoming exams use the subject,
+    // otherwise take the subject's teachers off those classes too (so no screen keeps showing it there)
+    if (updateSubjectDto.classes && context?.schoolCode && this.teaching) {
+      const [classModel, teacherModel] = await Promise.all([this.getClassModel(context), this.getTeacherModel(context)]);
+      const [viaClass, viaTeacher] = await Promise.all([
+        classModel.find({ subjects: subject._id }).distinct('_id'),
+        teacherModel.distinct('subjectAssignments.class', { 'subjectAssignments.subject': subject._id }),
+      ]);
+      const before = new Set<string>([...(subject.classes || []), ...viaClass, ...viaTeacher].map(String));
+      const next = new Set(nextClassIds.map(String));
+      const removed = [...before].filter(c => !next.has(c));
+      await this.teaching.beforeClassesRemoved(context.schoolCode, String(subject._id), removed);
+      if (removed.length) await classModel.updateMany({ _id: { $in: removed.map(c => new Types.ObjectId(c)) } }, { $pull: { subjects: subject._id } });
+    }
+
     const {
       assessmentScheme,
       classAssessmentSchemes,
@@ -541,6 +559,8 @@ export class SubjectsService {
       throw new NotFoundException('Subject not found');
     }
 
+    if (context?.schoolCode && this.teaching) await this.teaching.assertCanDelete(context.schoolCode, id);
+
     const subjectName = subject.name;
 
     await subjectModel.findByIdAndDelete(id);
@@ -554,6 +574,7 @@ export class SubjectsService {
       { subjects: new Types.ObjectId(id) },
       { $pull: { subjects: new Types.ObjectId(id) } },
     );
+    if (context?.schoolCode && this.teaching) await this.teaching.afterDelete(context.schoolCode, id);
 
     // Log activity (non-blocking)
     if (userId) {

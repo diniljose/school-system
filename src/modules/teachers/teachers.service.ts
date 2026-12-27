@@ -20,11 +20,15 @@ import { QueryTeacherDto } from './dto/query-teacher.dto';
 import { AssignSubjectDto } from './dto/assign-subject.dto';
 import { AssignClassDto } from './dto/assign-class.dto';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { TeacherAccessService, TeacherCaller } from './teacher-access.service';
 
 export interface TenantContext {
   schoolId?: string;
   schoolCode?: string;
   isTenantUser?: boolean;
+  /** who is saving: needed to check they may hand out the roles they pick */
+  userId?: string;
+  permissions?: string[];
 }
 
 @Injectable()
@@ -34,7 +38,24 @@ export class TeachersService {
     @InjectModel(Subject.name) private subjectModel: Model<SubjectDocument>,
     @InjectModel(Class.name) private classModel: Model<ClassDocument>,
     private tenantDatabaseService: TenantDatabaseService,
+    private access: TeacherAccessService,
   ) {}
+
+  private caller(schoolId: string, context?: TenantContext): TeacherCaller {
+    return { code: context?.schoolCode as string, school: schoolId, userId: context?.userId, permissions: context?.permissions || [] };
+  }
+
+  /** "B.Ed, M.Sc" or a list of degrees → the qualifications the teacher record stores */
+  private degreesToQualifications(data: any) {
+    const list: string[] = [];
+    if (Array.isArray(data.degrees)) list.push(...data.degrees);
+    if (data.qualification) list.push(...String(data.qualification).split(','));
+    const clean = [...new Set(list.map(x => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean))];
+    if (clean.length && !data.qualifications?.length) {
+      data.qualifications = clean.map(degree => ({ degree, institution: 'N/A', year: new Date().getFullYear() }));
+    }
+    delete data.qualification; delete data.degrees;
+  }
 
   private async getTeacherModel(
     context?: TenantContext,
@@ -127,6 +148,15 @@ export class TeachersService {
     context?: TenantContext,
   ): Promise<Teacher> {
     const teacherModel = await this.getTeacherModel(context);
+    const caller = this.caller(schoolId, context);
+    this.access.checkDates(createTeacherDto.dateOfBirth, createTeacherDto.joiningDate);
+    const roles = context?.schoolCode
+      ? await this.access.resolveRoles(caller, createTeacherDto.roleCodes, createTeacherDto.roleCode)
+      : null;
+    const login = (createTeacherDto as any).login;
+    const loginEmail = login && context?.schoolCode
+      ? await this.access.precheckLogin(context.schoolCode, login, createTeacherDto.email)
+      : null;
 
     if (!createTeacherDto.employeeId) {
       createTeacherDto.employeeId = await this.generateEmployeeId(
@@ -163,18 +193,12 @@ export class TeachersService {
       throw new BadRequestException('Email already exists');
     }
 
-    // Handle flat 'qualification' field → convert to qualifications array
+    // Handle flat 'qualification' / 'degrees' → qualifications array
     const teacherData: any = { ...createTeacherDto };
-    if (teacherData.qualification && !teacherData.qualifications?.length) {
-      teacherData.qualifications = [
-        {
-          degree: teacherData.qualification,
-          institution: 'N/A',
-          year: new Date().getFullYear(),
-        },
-      ];
-    }
-    delete teacherData.qualification;
+    this.degreesToQualifications(teacherData);
+    delete teacherData.login;
+    delete teacherData.roleCodes;
+    if (roles) { teacherData.roleCode = roles.main; teacherData.roleCodes = roles.all; }
 
     const createData: any = {
       ...teacherData,
@@ -184,8 +208,13 @@ export class TeachersService {
     };
 
     const teacher = new teacherModel(createData);
-
-    return teacher.save();
+    const saved: any = await teacher.save();
+    if (loginEmail && login) {
+      const u = await this.access.createUser(caller, saved, loginEmail, login.password);
+      saved.user = u._id;
+      return { ...saved.toObject(), login: { email: u.email, isActive: true } } as any;
+    }
+    return saved;
   }
 
   async findAll(
@@ -305,10 +334,18 @@ export class TeachersService {
       throw new NotFoundException('Teacher not found');
     }
 
+    // a subject or class that was deleted comes back empty: leave that assignment out instead of failing
+    if (Array.isArray(teacher.subjectAssignments)) {
+      (teacher as any).subjectAssignments = teacher.subjectAssignments.filter((a: any) => a && a.subject && a.class);
+    }
+    for (const k of ['subjects', 'assignedClasses'] as const) {
+      if (Array.isArray((teacher as any)[k])) (teacher as any)[k] = (teacher as any)[k].filter(Boolean);
+    }
+
     // Fallback enrichment if populate didn't work for existing data
     if (teacher.subjectAssignments && teacher.subjectAssignments.length > 0) {
       const hasUnpopulated = teacher.subjectAssignments.some(
-        (a: any) => typeof a.subject === 'string' || typeof a.subject === 'object' && !a.subject.name
+        (a: any) => typeof a.subject === 'string' || (typeof a.subject === 'object' && !a.subject?.name)
       );
       
       if (hasUnpopulated) {
@@ -375,17 +412,22 @@ export class TeachersService {
       updateQuery.school = schoolId;
     }
 
+    const before: any = await teacherModel.findOne(updateQuery).lean();
+    if (!before) throw new NotFoundException('Teacher not found');
+    const dob = updateTeacherDto.dateOfBirth !== undefined ? updateTeacherDto.dateOfBirth : before.dateOfBirth;
+    const joined = updateTeacherDto.joiningDate !== undefined ? updateTeacherDto.joiningDate : before.joiningDate;
+    if (updateTeacherDto.dateOfBirth !== undefined || updateTeacherDto.joiningDate !== undefined) this.access.checkDates(dob, joined);
+
     const updateData: any = { ...updateTeacherDto };
-    if (updateData.qualification && !updateData.qualifications?.length) {
-      updateData.qualifications = [
-        {
-          degree: updateData.qualification,
-          institution: 'N/A',
-          year: new Date().getFullYear(),
-        },
-      ];
-    }
-    delete updateData.qualification;
+    this.degreesToQualifications(updateData);
+    delete updateData.login; // app access is changed with PUT /teachers/:id/login
+    delete updateData.roleCodes;
+    const rolesChanged = updateTeacherDto.roleCodes !== undefined || updateTeacherDto.roleCode !== undefined;
+    const roles = rolesChanged && context?.schoolCode
+      ? await this.access.resolveRoles(this.caller(schoolId, context), updateTeacherDto.roleCodes ?? [], updateTeacherDto.roleCodes ? undefined : updateTeacherDto.roleCode)
+      : null;
+    if (rolesChanged && context?.schoolCode && !roles) throw new BadRequestException('Pick at least one role.');
+    if (roles) { updateData.roleCode = roles.main; updateData.roleCodes = roles.all; }
 
     const teacher = await teacherModel.findOneAndUpdate(
       updateQuery,
@@ -396,6 +438,7 @@ export class TeachersService {
     if (!teacher) {
       throw new NotFoundException('Teacher not found');
     }
+    if (roles && context?.schoolCode) await this.access.syncUserRoles(context.schoolCode, teacher, roles);
 
     return teacher;
   }
@@ -420,6 +463,7 @@ export class TeachersService {
     if (!teacher) {
       throw new NotFoundException('Teacher not found');
     }
+    if (context?.schoolCode) await this.access.pauseLogin(context.schoolCode, teacher);
 
     return teacher;
   }

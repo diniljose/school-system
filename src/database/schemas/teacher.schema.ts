@@ -73,6 +73,10 @@ export class Teacher {
   @Prop({ type: String })
   roleCode: string; // Custom role code (e.g., 'senior_teacher', 'subject_teacher', 'hod')
 
+  /** Every role this teacher has (class teacher, subject teacher, …). roleCode is the main one. */
+  @Prop({ type: [String], default: [] })
+  roleCodes: string[];
+
   @Prop()
   department: string;
 

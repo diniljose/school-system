@@ -302,6 +302,12 @@ export class AuthService {
         permissions = user.roleCode
           ? rolePermissions
           : [...new Set([...permissions, ...rolePermissions])];
+        // someone with more than one role (e.g. class teacher and subject teacher) can do what each role allows
+        const extra: string[] = (Array.isArray(user.extraRoleCodes) ? user.extraRoleCodes : []).filter((c: string) => c && c !== roleCode);
+        for (const c of extra) {
+          const p = await this.tenantDatabaseService.getRolePermissions(school.code, c).catch(() => [] as string[]);
+          permissions = [...new Set([...permissions, ...(p || [])])];
+        }
       } catch (error) {
         this.logger.debug(`Could not fetch role permissions: ${error.message}`);
       }

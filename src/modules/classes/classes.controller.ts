@@ -56,7 +56,8 @@ export class ClassesController {
   }
 
   @Get()
-  @RequirePermissions('class:view')
+  // any staff who work with students, fees or attendance need the class names (students and parents are stopped by the family check)
+  @RequirePermissions('class:view', 'student:view', 'fee:view', 'attendance:view')
   @ApiOperation({ summary: 'Get all classes with filters and pagination' })
   @ApiQuery({ name: 'grade', required: false, type: Number })
   @ApiQuery({ name: 'search', required: false, type: String })

@@ -1,3 +1,6 @@
+import { IsArray, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+import { SubjectTeachingService } from './subject-teaching.service';
 import {
   Controller,
   Get,
@@ -7,6 +10,7 @@ import {
   Param,
   Delete,
   Query,
+  Put,
   UseGuards,
   Req,
 } from '@nestjs/common';
@@ -30,10 +34,20 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Subjects')
 @ApiBearerAuth()
+class TeachingRowDto {
+  @IsString() classId: string;
+  @IsString() section: string;
+  @IsOptional() @IsString() teacherId?: string | null;
+}
+class SaveTeachingDto {
+  @IsArray() @ValidateNested({ each: true }) @Type(() => TeachingRowDto) rows: TeachingRowDto[];
+  @IsOptional() @IsString() academicYearId?: string;
+}
+
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('subjects')
 export class SubjectsController {
-  constructor(private readonly subjectsService: SubjectsService) {}
+  constructor(private readonly subjectsService: SubjectsService, private readonly teaching: SubjectTeachingService) {}
 
   @Post()
   @RequirePermissions('subject:create')
@@ -76,6 +90,27 @@ export class SubjectsController {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
     });
+  }
+
+  @Get('overview')
+  @RequirePermissions('subject:view')
+  @ApiOperation({ summary: 'Every subject with its classes, sections and who teaches it in each' })
+  overview(@Req() req: Request, @Query('academicYearId') academicYearId?: string) {
+    return this.teaching.overview((req as any).user?.schoolCode, academicYearId);
+  }
+
+  @Get(':id/teaching')
+  @RequirePermissions('subject:view')
+  @ApiOperation({ summary: 'Where one subject is taught, by whom, who could teach it, and what uses it' })
+  getTeaching(@Param('id') id: string, @Req() req: Request, @Query('academicYearId') academicYearId?: string) {
+    return this.teaching.teaching((req as any).user?.schoolCode, id, academicYearId);
+  }
+
+  @Put(':id/teaching')
+  @RequirePermissions('subject:update')
+  @ApiOperation({ summary: 'Set who teaches this subject in each class section (a different teacher per class or section is fine)' })
+  saveTeaching(@Param('id') id: string, @Body() body: SaveTeachingDto, @Req() req: Request) {
+    return this.teaching.save((req as any).user?.schoolCode, id, body.rows || [], body.academicYearId);
   }
 
   @Get(':id')

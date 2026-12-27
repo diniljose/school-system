@@ -453,12 +453,13 @@ export class ResultsService {
     return rows;
   }
 
-  async findByStudent(studentId: string, academicYearId?: string) {
+  async findByStudent(studentId: string, academicYearId?: string, publishedOnly = false) {
     if (!Types.ObjectId.isValid(studentId)) {
       throw new BadRequestException('Invalid student ID');
     }
 
     const filter: any = { student: new Types.ObjectId(studentId) };
+    if (publishedOnly) filter.isPublished = true;
 
     if (academicYearId) {
       filter.academicYear = new Types.ObjectId(academicYearId);
@@ -682,6 +683,10 @@ export class ResultsService {
         $set: { isPublished: false },
       },
     );
+
+    // the exam shows "Results published" only while some class still has published marks
+    const stillPublished = await (await this.resultModelOf()).exists({ exam: new Types.ObjectId(examId), isPublished: true });
+    if (!stillPublished) await (await this.examModelOf()).updateOne({ _id: new Types.ObjectId(examId) }, { $set: { resultsPublished: false } });
 
     return {
       message: 'Results unpublished successfully',
@@ -1039,6 +1044,8 @@ export class ResultsService {
           endDate: exam.endDate,
           status: exam.status,
           resultsPublished: exam.resultsPublished,
+          scope: (exam as any).scope || 'school',
+          createdBy: (exam as any).createdBy ? String((exam as any).createdBy) : null,
           classSchedules: Object.values(schedulesByClassSection),
           totalSubjectsToEnter: completedSchedules.length,
         };

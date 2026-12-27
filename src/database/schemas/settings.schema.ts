@@ -33,6 +33,13 @@ export class Settings {
     trackSubjectWise: boolean;
   };
 
+  /** Qualifications and designations this school added to the teacher form's lists */
+  @Prop({ type: [String], default: [] })
+  teacherQualifications: string[];
+
+  @Prop({ type: [String], default: [] })
+  teacherDesignations: string[];
+
   @Prop({ type: [Object], default: [] })
   feeTemplates: {
     name: string;

@@ -9,7 +9,16 @@ import {
   Query,
   UseGuards,
   Req,
+  Put,
 } from '@nestjs/common';
+import { IsIn, IsString } from 'class-validator';
+import { TeacherAccessService, TeacherCaller } from './teacher-access.service';
+import { SetFamilyLoginDto } from '../app-access/app-access.dto';
+
+class AddTeacherOptionDto {
+  @IsIn(['qualification', 'designation']) kind: 'qualification' | 'designation';
+  @IsString() name: string;
+}
 import { Request } from 'express';
 import {
   ApiTags,
@@ -35,7 +44,39 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('teachers')
 export class TeachersController {
-  constructor(private readonly teachersService: TeachersService) {}
+  constructor(private readonly teachersService: TeachersService, private readonly access: TeacherAccessService) {}
+
+  private ctx(req: any) {
+    const u = req?.user || {};
+    return { schoolCode: u.schoolCode, isTenantUser: u.isTenantUser, userId: String(u.id || u.sub || ''), permissions: u.permissions || [] };
+  }
+  private caller(req: any, schoolId: string): TeacherCaller {
+    const c = this.ctx(req); return { code: c.schoolCode, school: schoolId, userId: c.userId, permissions: c.permissions };
+  }
+
+  @Get('options')
+  @RequirePermissions('teacher:view')
+  @ApiOperation({ summary: 'Roles, designations and qualifications the teacher form can pick from' })
+  options(@Req() req: Request) { return this.access.options(this.ctx(req).schoolCode); }
+
+  @Post('options')
+  @RequirePermissions('teacher:create')
+  @ApiOperation({ summary: 'Add a qualification or designation to this school’s list' })
+  addOption(@Body() b: AddTeacherOptionDto, @CurrentUser('school') schoolId: string, @Req() req: Request) {
+    return this.access.addOption(this.caller(req, schoolId), b.kind, b.name);
+  }
+
+  @Get(':id/login')
+  @RequirePermissions('teacher:view')
+  @ApiOperation({ summary: 'A teacher’s app login, if they have one' })
+  getLogin(@Param('id') id: string, @Req() req: Request) { return this.access.getLogin(this.ctx(req).schoolCode, id); }
+
+  @Put(':id/login')
+  @RequirePermissions('teacher:update')
+  @ApiOperation({ summary: 'Give a teacher app access, reset their password, or pause / resume it' })
+  setLogin(@Param('id') id: string, @Body() b: SetFamilyLoginDto, @CurrentUser('school') schoolId: string, @Req() req: Request) {
+    return this.access.setLogin(this.caller(req, schoolId), id, b);
+  }
 
   @Post()
   @RequirePermissions('teacher:create')
@@ -49,10 +90,7 @@ export class TeachersController {
     @CurrentUser('school') schoolId: string,
     @Req() req: Request,
   ) {
-    return this.teachersService.create(createTeacherDto, schoolId, {
-      schoolCode: (req as any).user?.schoolCode,
-      isTenantUser: (req as any).user?.isTenantUser,
-    });
+    return this.teachersService.create(createTeacherDto, schoolId, this.ctx(req));
   }
 
   @Get()
@@ -105,10 +143,7 @@ export class TeachersController {
     @CurrentUser('school') schoolId: string,
     @Req() req: Request,
   ) {
-    return this.teachersService.update(id, updateTeacherDto, schoolId, {
-      schoolCode: (req as any).user?.schoolCode,
-      isTenantUser: (req as any).user?.isTenantUser,
-    });
+    return this.teachersService.update(id, updateTeacherDto, schoolId, this.ctx(req));
   }
 
   @Delete(':id')

@@ -29,13 +29,15 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { assertOwnTeacherExam, can } from '../exams/exam-teacher-scope';
 
 @ApiTags('Results')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('results')
 export class ResultsController {
-  constructor(private readonly resultsService: ResultsService) {}
+  constructor(private readonly resultsService: ResultsService, private readonly tenants: TenantDatabaseService) {}
 
   @Post()
   @RequirePermissions('result:create')
@@ -133,8 +135,11 @@ export class ResultsController {
   async findByStudent(
     @Param('studentId') studentId: string,
     @Query('academicYearId') academicYearId?: string,
+    @CurrentUser() user?: any,
   ) {
-    return this.resultsService.findByStudent(studentId, academicYearId);
+    // students and parents see marks only after the school publishes them
+    const family = user?.role === 'student' || user?.role === 'parent';
+    return this.resultsService.findByStudent(studentId, academicYearId, family);
   }
 
   @Get('report-card/:studentId')
@@ -307,7 +312,7 @@ export class ResultsController {
   }
 
   @Post('publish/:examId/:classId')
-  @RequirePermissions('result:publish')
+  @RequirePermissions('result:publish', 'exam:create_own')
   @ApiOperation({ summary: 'Publish results for an exam and class' })
   @ApiParam({ name: 'examId', description: 'Exam ID' })
   @ApiParam({ name: 'classId', description: 'Class ID' })
@@ -316,12 +321,15 @@ export class ResultsController {
   async publishResults(
     @Param('examId') examId: string,
     @Param('classId') classId: string,
+    @CurrentUser() user: any,
   ) {
+    // a teacher may publish the marks of a class test they set themselves
+    if (!can(user, 'result:publish')) await assertOwnTeacherExam(this.tenants, user, examId);
     return this.resultsService.publishResults(examId, classId);
   }
 
   @Post('unpublish/:examId/:classId')
-  @RequirePermissions('result:publish')
+  @RequirePermissions('result:publish', 'exam:create_own')
   @ApiOperation({ summary: 'Unpublish results for an exam and class' })
   @ApiParam({ name: 'examId', description: 'Exam ID' })
   @ApiParam({ name: 'classId', description: 'Class ID' })
@@ -329,7 +337,10 @@ export class ResultsController {
   async unpublishResults(
     @Param('examId') examId: string,
     @Param('classId') classId: string,
+    @CurrentUser() user: any,
   ) {
+    // a teacher may publish the marks of a class test they set themselves
+    if (!can(user, 'result:publish')) await assertOwnTeacherExam(this.tenants, user, examId);
     return this.resultsService.unpublishResults(examId, classId);
   }
 

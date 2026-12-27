@@ -25,13 +25,38 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { ForbiddenException, BadRequestException } from '@nestjs/common';
+import { SchoolStructureService } from '../school-structure/school-structure.service';
 
 @ApiTags('Attendance')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('attendance')
 export class AttendanceController {
-  constructor(private readonly attendanceService: AttendanceService) {}
+  constructor(private readonly attendanceService: AttendanceService, private readonly structure: SchoolStructureService) {}
+
+  /** Who may mark: anyone with attendance:create, or the class teacher of that very section (or class without sections). */
+  private async assertMayMark(user: any, classId: string, section?: string) {
+    const perms: string[] = user?.permissions || [];
+    if (user?.role === 'platform_admin' || perms.includes('attendance:create')) return;
+    if (!perms.includes('attendance:mark_own')) throw new ForbiddenException('Insufficient permissions');
+    const mine = await this.structure.classTeacherPlaces(user?.schoolCode, user);
+    const here = mine.filter(p => p.classId === String(classId));
+    if (!here.length) throw new ForbiddenException('Only the class teacher of this class, or the principal, can mark its attendance.');
+    const sec = section && section !== 'all' ? String(section) : '';
+    if (here.some(p => p.section === sec)) return;
+    if (!sec && here.some(p => p.section)) throw new BadRequestException('Pick your section to mark attendance.');
+    throw new ForbiddenException(`Only the class teacher of ${here[0].className}${sec ? ' ' + sec : ''}, or the principal, can mark its attendance.`);
+  }
+
+  @Get('my-classes')
+  @RequirePermissions('attendance:create', 'attendance:mark_own')
+  @ApiOperation({ summary: 'Sections the signed-in person may mark attendance for (all, or the ones they are class teacher of)' })
+  async myClasses(@CurrentUser() user: any) {
+    const perms: string[] = user?.permissions || [];
+    if (user?.role === 'platform_admin' || perms.includes('attendance:create')) return { all: true, places: [] };
+    return { all: false, places: await this.structure.classTeacherPlaces(user?.schoolCode, user) };
+  }
 
   @Get()
   @RequirePermissions('attendance:view')
@@ -110,7 +135,7 @@ export class AttendanceController {
   }
 
   @Post()
-  @RequirePermissions('attendance:create')
+  @RequirePermissions('attendance:create', 'attendance:mark_own')
   @ApiOperation({ summary: 'Mark attendance for entire class (alias for mark-class)' })
   @ApiResponse({ status: 201, description: 'Attendance marked successfully' })
   async markAttendanceAlias(
@@ -119,6 +144,7 @@ export class AttendanceController {
     @CurrentUser('id') userId: string,
     @Req() req: Request,
   ) {
+    await this.assertMayMark((req as any).user, ((markAttendanceDto as any).classId), ((markAttendanceDto as any).section));
     const tenantContext = {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
@@ -132,7 +158,7 @@ export class AttendanceController {
   }
 
   @Post('mark-class')
-  @RequirePermissions('attendance:create')
+  @RequirePermissions('attendance:create', 'attendance:mark_own')
   @ApiOperation({ summary: 'Mark attendance for entire class' })
   @ApiResponse({
     status: 201,
@@ -146,6 +172,7 @@ export class AttendanceController {
     @CurrentUser('id') userId: string,
     @Req() req: Request,
   ) {
+    await this.assertMayMark((req as any).user, ((markAttendanceDto as any).classId), ((markAttendanceDto as any).section));
     const tenantContext = {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
@@ -159,7 +186,7 @@ export class AttendanceController {
   }
 
   @Post('mark-individual')
-  @RequirePermissions('attendance:create')
+  @RequirePermissions('attendance:create', 'attendance:mark_own')
   @ApiOperation({ summary: 'Mark attendance for individual student' })
   @ApiResponse({
     status: 201,
@@ -173,6 +200,7 @@ export class AttendanceController {
     @CurrentUser('id') userId: string,
     @Req() req: Request,
   ) {
+    await this.assertMayMark((req as any).user, ((markIndividualDto as any).classId), ((markIndividualDto as any).section));
     const tenantContext = {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,

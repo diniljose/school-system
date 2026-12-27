@@ -92,54 +92,86 @@ export class FeeLateService {
     const plans: any[] = await (Plan as any).find({ lateFeePenalty: { $gt: 0 } })
       .select('name lateFeePenalty lateFeeType lateFeeRepeat lateFeeMax gracePeriodDays').lean();
     let changed = 0;
-    for (const plan of plans) {
-      const rule = ruleOf(plan);
-      if (rule.value <= 0) continue;
-      const dueBefore = new Date(now.getTime() - rule.graceDays * DAY);
-      dueBefore.setHours(0, 0, 0, 0);
-      const filter: any = {
-        feeStructure: plan._id,
-        status: { $in: [FeeStatus.PENDING, FeeStatus.PARTIAL, FeeStatus.OVERDUE] },
-        balanceAmount: { $gt: 0 },
-        dueDate: { $lt: dueBefore },
-        'lateFee.stopped': { $ne: true },
-      };
+    for (const plan of plans) changed += await this.applyPlan(schoolCode, Fee, plan, now, false);
+    if (changed) this.logger.log(`[${schoolCode}] late fees updated on ${changed} bill(s)`);
+    return changed;
+  }
+
+  /**
+   * Right after a fee plan is saved: its unpaid bills follow the new late fee rule at once,
+   * up or down (a lowered or removed late fee is taken back off bills that are not paid yet).
+   */
+  async applyLateFeesForPlan(schoolCode: string, planId: string, now = new Date()): Promise<number> {
+    if (!schoolCode || !Types.ObjectId.isValid(planId)) return 0;
+    const [Plan, Fee] = await Promise.all([
+      this.tenantDb.getTenantModel<any>(schoolCode, 'FeeStructure'),
+      this.tenantDb.getTenantModel<any>(schoolCode, 'Fee'),
+    ]);
+    const plan: any = await (Plan as any).findById(planId).select('name lateFeePenalty lateFeeType lateFeeRepeat lateFeeMax gracePeriodDays').lean();
+    if (!plan) return 0;
+    const n = await this.applyPlan(schoolCode, Fee, plan, now, true);
+    if (n) this.logger.log(`[${schoolCode}] plan "${plan.name}" changed: late fees updated on ${n} bill(s)`);
+    return n;
+  }
+
+  /**
+   * Brings each unpaid bill of one plan to the late fee the rule says it should carry by now.
+   * `recheck` = the rule itself changed: also look at bills that already carry a late fee, and lower it if needed.
+   */
+  private async applyPlan(schoolCode: string, Fee: any, plan: any, now: Date, recheck: boolean): Promise<number> {
+    const rule = ruleOf(plan);
+    if (rule.value <= 0 && !recheck) return 0;
+    const dueBefore = new Date(now.getTime() - rule.graceDays * DAY);
+    dueBefore.setHours(0, 0, 0, 0);
+    const filter: any = {
+      feeStructure: plan._id,
+      status: { $in: [FeeStatus.PENDING, FeeStatus.PARTIAL, FeeStatus.OVERDUE] },
+      'lateFee.stopped': { $ne: true },
+    };
+    if (recheck) {
+      filter.$or = [{ dueDate: { $lt: dueBefore }, balanceAmount: { $gt: 0 } }, { 'lateFee.amount': { $gt: 0 } }];
+    } else {
+      filter.balanceAmount = { $gt: 0 };
+      filter.dueDate = { $lt: dueBefore };
       // a one-time late fee is never looked at again once added
       if (rule.repeat === 'once') filter['lateFee.appliedAt'] = { $exists: false };
-      const bills: any[] = await (Fee as any).find(filter);
-      for (const fee of bills) {
-        const had = fee.lateFee || {};
-        const owed = had.on != null ? Number(had.on) : round2(fee.balanceAmount);
-        const due = lateFeeFor(rule, owed, daysLateOf(fee.dueDate, now));
-        const add = round2(due.amount - (Number(had.amount) || 0));
-        if (add <= 0) continue;
-        const reason = this.reason(rule, due.charges, owed, due.capped);
-        const changeId = new Types.ObjectId().toHexString();
-        fee.fine = round2((Number(fee.fine) || 0) + add);
-        fee.netAmount = round2(Math.max(0, (Number(fee.totalAmount) || 0) - (Number(fee.discount) || 0) + fee.fine));
-        fee.balanceAmount = round2(Math.max(0, fee.netAmount - (Number(fee.paidAmount) || 0)));
-        fee.status = statusFor(fee, now);
-        fee.changeLog = [...(fee.changeLog || []), { id: changeId, type: 'fine', amount: add, reason, at: now, late: true }];
-        fee.lateFee = {
-          type: rule.type, value: rule.value, repeat: rule.repeat, max: rule.max, graceDays: rule.graceDays,
-          on: owed, charges: due.charges, amount: due.amount, capped: due.capped, plan: plan._id,
-          appliedAt: had.appliedAt || now, lastAt: now,
-        };
-        fee.markModified('changeLog');
-        fee.markModified('lateFee');
-        await fee.save();
-        changed++;
-        // the fees History tab gets the first charge (and the limit being reached), not every daily step
-        if (!had.appliedAt || due.capped) {
-          await this.activity?.record(schoolCode, undefined, {
-            type: 'fine', title: had.appliedAt ? 'Late fee reached its limit' : 'Late fee added',
-            detail: `${fee.periodLabel || ''} · ${reason}`, studentId: String(fee.student), feeIds: [fee._id], amount: add,
-            undo: { kind: 'bill_change', feeId: String(fee._id), changeId },
-          }).catch(() => null);
-        }
+    }
+    const bills: any[] = await Fee.find(filter);
+    let changed = 0;
+    for (const fee of bills) {
+      const had = fee.lateFee || {};
+      const hadAmount = Number(had.amount) || 0;
+      const owed = had.on != null ? Number(had.on) : round2(fee.balanceAmount);
+      const due = rule.value > 0 ? lateFeeFor(rule, owed, daysLateOf(fee.dueDate, now)) : { charges: 0, amount: 0, capped: false };
+      const diff = round2(due.amount - hadAmount);
+      if (diff === 0 || (!recheck && diff < 0)) continue;
+      const reason = diff > 0
+        ? this.reason(rule, due.charges, owed, due.capped)
+        : (rule.value > 0 ? `Late fee rule changed: now ${this.reason(rule, due.charges, owed, due.capped).replace(/^Late fee[^:]*: /, '')}` : 'Late fee removed from the fee plan');
+      const changeId = new Types.ObjectId().toHexString();
+      fee.fine = round2(Math.max(0, (Number(fee.fine) || 0) + diff));
+      fee.netAmount = round2(Math.max(0, (Number(fee.totalAmount) || 0) - (Number(fee.discount) || 0) + fee.fine));
+      fee.balanceAmount = round2(Math.max(0, fee.netAmount - (Number(fee.paidAmount) || 0)));
+      fee.status = statusFor(fee, now);
+      fee.changeLog = [...(fee.changeLog || []), { id: changeId, type: 'fine', amount: diff, reason, at: now, late: true }];
+      fee.lateFee = due.amount > 0
+        ? { type: rule.type, value: rule.value, repeat: rule.repeat, max: rule.max, graceDays: rule.graceDays,
+            on: owed, charges: due.charges, amount: due.amount, capped: due.capped, plan: plan._id,
+            appliedAt: had.appliedAt || now, lastAt: now }
+        : { ...had, amount: 0, charges: 0, capped: false, lastAt: now, removedAt: now };
+      fee.markModified('changeLog');
+      fee.markModified('lateFee');
+      await fee.save();
+      changed++;
+      // the fees History tab gets the first charge, the limit being reached, and rule changes (not every daily step)
+      if (!had.appliedAt || due.capped || diff < 0) {
+        await this.activity?.record(schoolCode, undefined, {
+          type: 'fine', title: diff < 0 ? (due.amount ? 'Late fee lowered' : 'Late fee removed') : had.appliedAt ? 'Late fee reached its limit' : 'Late fee added',
+          detail: `${fee.periodLabel || ''} · ${reason}`, studentId: String(fee.student), feeIds: [fee._id], amount: diff,
+          undo: { kind: 'bill_change', feeId: String(fee._id), changeId },
+        }).catch(() => null);
       }
     }
-    if (changed) this.logger.log(`[${schoolCode}] late fees updated on ${changed} bill(s)`);
     return changed;
   }
 

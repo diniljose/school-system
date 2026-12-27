@@ -16,8 +16,8 @@ export class InsightsController {
   @Get('student/:id')
   @RequirePermissions('student:view', 'result:view')
   @ApiOperation({ summary: 'Student assessment: results, strengths, habits, career paths and next steps' })
-  student(@Param('id') id: string, @CurrentUser('schoolCode') code: string) {
-    return this.svc.student(code, id);
+  student(@Param('id') id: string, @CurrentUser('schoolCode') code: string, @CurrentUser('role') role?: string) {
+    return this.svc.student(code, id, { publishedOnly: role === 'student' || role === 'parent' });
   }
 
   @Get('teacher/:id')

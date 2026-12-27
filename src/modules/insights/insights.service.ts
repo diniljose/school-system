@@ -55,14 +55,16 @@ export class InsightsService {
 
   // ───────────────────────── student ─────────────────────────
 
-  async student(code: string, studentId: string) {
+  /** `publishedOnly`: for students and parents, who only see marks after the school publishes them (class averages too). */
+  async student(code: string, studentId: string, opts: { publishedOnly?: boolean } = {}) {
+    const pub = opts.publishedOnly ? { isPublished: true } : {};
     const sid = this.oid(studentId, 'student');
     const [Student, Result, Class, Attendance] = await Promise.all(['Student', 'Result', 'Class', 'Attendance'].map(n => this.m(code, n)));
     const st: any = await Student.findById(sid).select('firstName lastName photo currentClass currentSection').lean();
     if (!st) throw new NotFoundException('Student not found');
     const cls: any = st.currentClass ? await Class.findById(st.currentClass).select('name').lean() : null;
 
-    const mine: any[] = await Result.find({ student: sid }).select('exam class subjects').lean();
+    const mine: any[] = await Result.find({ student: sid, ...pub }).select('exam class subjects').lean();
     const examIds = [...new Set(mine.map(r => String(r.exam)))].map(i => new Types.ObjectId(i));
     const classIds = [...new Set(mine.map(r => String(r.class)))].map(i => new Types.ObjectId(i));
     const myClassAt = new Map(mine.map(r => [String(r.exam), String(r.class)]));
@@ -70,13 +72,13 @@ export class InsightsService {
     // class averages per exam and subject, and each classmate's overall % per exam (for averages and rank)
     const [bySubject, byStudent, exams, subjects, att, passMark] = await Promise.all([
       examIds.length ? Result.aggregate([
-        { $match: { exam: { $in: examIds }, class: { $in: classIds } } },
+        { $match: { exam: { $in: examIds }, class: { $in: classIds }, ...pub } },
         { $unwind: '$subjects' },
         { $match: { 'subjects.maxMarks': { $gt: 0 } } },
         { $group: { _id: { exam: '$exam', class: '$class', subject: '$subjects.subject' }, avg: { $avg: { $multiply: [{ $divide: ['$subjects.obtainedMarks', '$subjects.maxMarks'] }, 100] } } } },
       ]) : Promise.resolve([]),
       examIds.length ? Result.aggregate([
-        { $match: { exam: { $in: examIds }, class: { $in: classIds } } },
+        { $match: { exam: { $in: examIds }, class: { $in: classIds }, ...pub } },
         { $unwind: '$subjects' },
         { $match: { 'subjects.maxMarks': { $gt: 0 } } },
         { $group: { _id: { exam: '$exam', class: '$class', student: '$student' }, pct: { $avg: { $multiply: [{ $divide: ['$subjects.obtainedMarks', '$subjects.maxMarks'] }, 100] } } } },
@@ -172,7 +174,7 @@ export class InsightsService {
     const t: any = await Teacher.findById(tid).select('firstName lastName photo department designation subjectAssignments').lean();
     if (!t) throw new NotFoundException('Teacher not found');
     const [hist, openAll, classes, years, subjects, passMark] = await Promise.all([
-      Hist.find({ teacher: tid }).lean(), Hist.find({ to: null }).select('teacher class section subject').lean(), Class.find({}).select('name sections').lean(), Year.find({}).select('startDate isCurrent').lean(), this.subjectMap(code), this.passMark(code),
+      Hist.find({ teacher: tid }).lean(), Hist.find({ to: null }).select('teacher class section subject').lean(), Class.find({}).select('name sections').lean(), Year.find({}).select('startDate endDate isCurrent').lean(), this.subjectMap(code), this.passMark(code),
     ]);
     const clsBy = new Map((classes as any[]).map(c => [String(c._id), c]));
     const yearStart = new Map((years as any[]).map(y => [String(y._id), y.startDate]));
@@ -184,10 +186,25 @@ export class InsightsService {
     const seenOpen = new Set<string>();
     // the history is the source of truth: if someone else teaches a section now, an old assignment does not count
     const openOther = new Set((openAll as any[]).filter(h => String(h.teacher) !== String(tid)).map(h => key(String(h.class), h.section || '', String(h.subject))));
+    // when nobody is on record teaching a class/section/subject before this teacher, the marks from the start of
+    // that school year are theirs too (a teacher set up mid-year, or assigned after the first exams, still gets them)
+    const keysHere = (hist as any[]).map(h => ({ class: h.class, section: h.section || '', subject: h.subject }));
+    const sameSlot: any[] = keysHere.length ? await Hist.find({ $or: keysHere }).select('teacher class section subject from').lean() : [];
+    const yearOf = (d: any) => {
+      const t0 = new Date(d).getTime();
+      return (years as any[]).find(y => y.startDate && new Date(y.startDate).getTime() <= t0 && (!y.endDate || new Date(y.endDate).getTime() >= t0));
+    };
+    const effectiveFrom = (h: any) => {
+      const k = key(String(h.class), h.section || '', String(h.subject));
+      const earlier = sameSlot.some(o => key(String(o.class), o.section || '', String(o.subject)) === k && String(o.teacher) !== String(tid) && new Date(o.from).getTime() < new Date(h.from).getTime());
+      if (earlier) return h.from;
+      const y = yearOf(h.from) || current;
+      return y?.startDate && new Date(y.startDate).getTime() < new Date(h.from).getTime() ? y.startDate : h.from;
+    };
     for (const h of hist as any[]) {
       const c = clsBy.get(String(h.class)); const sub = subjects.get(String(h.subject));
       if (!c || !sub) continue;
-      slots.push({ classId: String(h.class), className: c.name, section: h.section || '', subjectId: String(h.subject), subjectName: sub.name, from: h.from, to: h.to || null, current: !h.to });
+      slots.push({ classId: String(h.class), className: c.name, section: h.section || '', subjectId: String(h.subject), subjectName: sub.name, from: effectiveFrom(h), to: h.to || null, current: !h.to });
       if (!h.to) seenOpen.add(key(String(h.class), h.section || '', String(h.subject)));
     }
     for (const a of t.subjectAssignments || []) {

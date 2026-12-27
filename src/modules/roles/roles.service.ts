@@ -77,7 +77,7 @@ export const PERMISSION_MODULES = [
     code: 'exam',
     name: 'Examinations',
     description: 'Exam schedules and management',
-    permissions: ['exam:create', 'exam:view', 'exam:update', 'exam:delete'],
+    permissions: ['exam:create', 'exam:view', 'exam:update', 'exam:delete', 'exam:create_own'],
   },
   {
     code: 'result',
@@ -89,7 +89,7 @@ export const PERMISSION_MODULES = [
     code: 'attendance',
     name: 'Attendance',
     description: 'Daily attendance tracking',
-    permissions: ['attendance:create', 'attendance:view', 'attendance:update', 'attendance:delete'],
+    permissions: ['attendance:create', 'attendance:view', 'attendance:update', 'attendance:delete', 'attendance:mark_own'],
   },
   {
     code: 'fee',
@@ -156,6 +156,12 @@ export const PERMISSION_MODULES = [
     name: 'Events',
     description: 'School events and calendar management',
     permissions: ['event:create', 'event:view', 'event:update', 'event:delete'],
+  },
+  {
+    code: 'achievement',
+    name: 'Achievements',
+    description: 'Students’ prizes, certificates and competitions (families see their own)',
+    permissions: ['achievement:view', 'achievement:create', 'achievement:delete'],
   },
   {
     code: 'activity-log',

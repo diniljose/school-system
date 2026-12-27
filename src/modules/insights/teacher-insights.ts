@@ -170,12 +170,24 @@ export function analyseTeacher(inp: TeacherInput) {
     return { label: s.label, before: b?.avg ?? null, after: s.latest?.avg ?? null, othersBefore: b?.others ?? null, othersAfter: s.latest?.others ?? null, change: s.growth, fairGrowth: s.fairGrowth };
   });
 
+  /** why there is nothing yet: no marks at all, or only marks from before this teacher started */
+  function noneMessage() {
+    const first = inp.teacher.firstName;
+    const starts = inp.slots.map(x => new Date(x.from).getTime());
+    const earliest = Math.min(...starts);
+    const earlier = inp.marks.some(m => inp.slots.some(sl => sl.classId === m.classId && sl.section === m.section && sl.subjectId === m.subjectId
+      && (examDate.get(m.examId) ?? 0) < new Date(sl.from).getTime()));
+    return earlier
+      ? `${first}'s classes have marks only from before ${first} started teaching them (${monthLabel(new Date(earliest))}). Those count for the teacher who taught them then; ${first}'s analysis starts with the next exam.`
+      : `There are no exam marks yet in ${first}'s subjects for the classes ${first} teaches. The analysis appears after the first exam marks are entered.`;
+  }
+
   return {
     teacher: inp.teacher, passMark,
     data: {
       level: ok.length ? (overall!.confidence === 'low' ? 'early' : 'good') : 'none',
       message: !inp.slots.length ? `${inp.teacher.firstName} has no subjects or classes assigned, so there is nothing to analyse yet.`
-        : !ok.length ? `None of ${inp.teacher.firstName}'s classes have exam results in their subjects since ${inp.teacher.firstName} started teaching them.`
+        : !ok.length ? noneMessage()
           : overall!.confidence === 'low' ? 'Only a little exam data so far: read this as a first look.' : `Based on ${ok.reduce((a, s) => a + s.examsWithTeacher, 0)} exam papers across ${ok.length} ${ok.length === 1 ? 'class' : 'classes'}.`,
     },
     overall, highlights, slots, bySubject, beforeAfter, studentsTaught,

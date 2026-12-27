@@ -240,7 +240,12 @@ export class SchoolStructureService {
   }
 
   /** Choose who teaches a subject in one section (one teacher per subject per section). */
-  async setSubjectTeacher(code: string, classId: string, sectionKey: string, subjectId: string, teacherId: string | null, yearId?: string) {
+  /**
+   * Sets (or clears) who teaches a subject in one class section. The one place this is done,
+   * for the Classes, Teachers and Subjects screens alike.
+   * `link` = false only takes teachers off (used when the class is being removed from the subject).
+   */
+  async setSubjectTeacher(code: string, classId: string, sectionKey: string, subjectId: string, teacherId: string | null, yearId?: string, link = true) {
     const section = sectionKey === NONE ? '' : sectionKey;
     const [Class, Teacher, Subject] = await Promise.all([this.m(code, 'Class'), this.m(code, 'Teacher'), this.m(code, 'Subject')]);
     const cls: any = await Class.findById(this.oid(classId)).lean();
@@ -293,8 +298,11 @@ export class SchoolStructureService {
       teacher.assignedClasses = [...new Set([...(teacher.assignedClasses || []).map(String), cid])].map(x => new Types.ObjectId(x));
       await teacher.save();
     }
-    // the subject belongs to the class from now on
-    await Class.updateOne({ _id: cls._id }, { $addToSet: { subjects: subject._id } });
+    // the subject belongs to the class from now on (both lists, so every screen agrees)
+    if (link) {
+      await Class.updateOne({ _id: cls._id }, { $addToSet: { subjects: subject._id } });
+      await Subject.updateOne({ _id: subject._id }, { $addToSet: { classes: cls._id } });
+    }
     await this.recordTeaching(code, cls._id, section, subject._id, before, teacher?._id || null).catch(() => undefined);
     return { classId: cid, section, subject: { _id: sid, name: subject.name }, teacher: teacher ? this.person(teacher) : null };
   }
@@ -314,7 +322,13 @@ export class SchoolStructureService {
       if (!open.some(o => String(o.teacher) === String(b.teacher))) await H.create({ ...key, teacher: b.teacher, from: new Date(b.since), to: now });
     }
     await H.updateMany({ ...key, to: null, ...(newTeacher ? { teacher: { $ne: newTeacher } } : {}) }, { $set: { to: now } });
-    if (newTeacher && !open.some(o => String(o.teacher) === String(newTeacher))) await H.create({ ...key, teacher: newTeacher, from: now, to: null });
+    if (newTeacher && !open.some(o => String(o.teacher) === String(newTeacher))) {
+      // the first teacher on record for this class/section/subject is counted from the start of the school year
+      const first = !before.length && !(await H.exists(key));
+      const year = first ? await this.resolveYear(code) : null;
+      const from = first && year?.startDate && new Date(year.startDate) < now ? new Date(year.startDate) : now;
+      await H.create({ ...key, teacher: newTeacher, from, to: null });
+    }
   }
 
   // ───────────────────────── teachers ─────────────────────────
@@ -391,6 +405,85 @@ export class SchoolStructureService {
     const page = Math.max(Number(q.page) || 1, 1);
     const total = list.length;
     return { data: list.slice((page - 1) * limit, page * limit), total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)), facets, academicYear: year ? { _id: String(year._id), name: year.name, isCurrent: !!year.isCurrent } : null };
+  }
+
+  // ───────────────────────── one teacher ─────────────────────────
+
+  /** The class sections (or whole classes without sections) the signed-in teacher is class teacher of this year. */
+  async classTeacherPlaces(code: string, user: any) {
+    const Teacher = await this.m(code, 'Teacher');
+    const uid = this.oid(user?.id || user?.sub || user?._id);
+    const email = user?.email ? String(user.email).trim() : '';
+    const or: any[] = [];
+    if (uid) or.push({ user: uid });
+    if (email) or.push({ email: { $in: [email, email.toLowerCase()] } });
+    if (!or.length) return [];
+    const t: any = await Teacher.findOne({ $or: or, isActive: { $ne: false } }).select('_id').lean();
+    if (!t) return [];
+    const year = await this.resolveYear(code);
+    const { classById, ct } = await this.assignments(code, year);
+    const out: { classId: string; className: string; section: string }[] = [];
+    for (const [k, v] of ct) {
+      if (v.teacherId !== String(t._id)) continue;
+      const [classId, section] = k.split('|');
+      const c = classById.get(classId); if (!c) continue;
+      out.push({ classId, className: c.name, section: section || '' });
+    }
+    return out.sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }) || a.section.localeCompare(b.section));
+  }
+
+  /**
+   * Where the signed-in teacher teaches this year: each class + section with the subjects they may set tests in.
+   * A subject teacher gets the subjects assigned to them; a class teacher gets every subject of their own section.
+   */
+  async teachingPlaces(code: string, user: any, yearId?: string) {
+    const [Teacher, Subject] = await Promise.all([this.m(code, 'Teacher'), this.m(code, 'Subject')]);
+    const uid = this.oid(user?.id || user?.sub || user?._id);
+    const email = user?.email ? String(user.email).trim() : '';
+    const or: any[] = [];
+    if (uid) or.push({ user: uid });
+    if (email) or.push({ email: { $in: [email, email.toLowerCase()] } });
+    const year = await this.resolveYear(code, yearId);
+    const yearOut = year ? { _id: String(year._id), name: year.name } : null;
+    if (!or.length) return { teacherId: null, academicYear: yearOut, places: [] };
+    const t: any = await Teacher.findOne({ $or: or, isActive: { $ne: false } }).select('_id').lean();
+    if (!t) return { teacherId: null, academicYear: yearOut, places: [] };
+    const tid = String(t._id);
+    const { classById, ct, subj } = await this.assignments(code, year);
+
+    const places = new Map<string, { classId: string; section: string; classTeacher: boolean; subjects: Set<string> }>();
+    const place = (classId: string, section: string) => {
+      const k = `${classId}|${section}`;
+      let p = places.get(k);
+      if (!p) { p = { classId, section, classTeacher: false, subjects: new Set() }; places.set(k, p); }
+      return p;
+    };
+    for (const x of subj) if (x.teacherId === tid && classById.has(x.classId)) place(x.classId, x.section).subjects.add(x.subjectId);
+    for (const [k, v] of ct) {
+      if (v.teacherId !== tid) continue;
+      const [classId, section] = k.split('|');
+      const c = classById.get(classId); if (!c) continue;
+      const p = place(classId, section || '');
+      p.classTeacher = true;
+      for (const sid of c.subjects || []) p.subjects.add(String(sid));
+      for (const x of subj) if (x.classId === classId && x.section === (section || '')) p.subjects.add(x.subjectId);
+    }
+    const allSubjectIds = [...new Set([...places.values()].flatMap(p => [...p.subjects]))].map(x => this.oid(x)).filter(Boolean);
+    const subs: any[] = allSubjectIds.length
+      ? await Subject.find({ _id: { $in: allSubjectIds }, isActive: { $ne: false } }).select('name code maxMarks passingMarks assessmentScheme classAssessmentSchemes').lean()
+      : [];
+    const subById = new Map(subs.map(x => [String(x._id), x]));
+    const out = [...places.values()]
+      .map(p => {
+        const c = classById.get(p.classId);
+        return {
+          classId: p.classId, className: c?.name || '', grade: c?.grade ?? null, section: p.section, classTeacher: p.classTeacher,
+          subjects: [...p.subjects].filter(id => subById.has(id)).map(id => subById.get(id)).sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))),
+        };
+      })
+      .filter(p => p.subjects.length)
+      .sort((a, b) => (Number(a.grade ?? 0) - Number(b.grade ?? 0)) || a.className.localeCompare(b.className) || a.section.localeCompare(b.section));
+    return { teacherId: tid, academicYear: yearOut, places: out };
   }
 
   // ───────────────────────── students ─────────────────────────

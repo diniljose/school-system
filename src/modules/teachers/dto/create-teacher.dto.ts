@@ -12,6 +12,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { NewFamilyLoginDto } from '../../app-access/app-access.dto';
 
 class AddressDto {
   @ApiPropertyOptional()
@@ -185,10 +186,28 @@ export class CreateTeacherDto {
   @IsString()
   roleCode?: string;
 
+  @ApiPropertyOptional({ type: [String], description: 'Every role this teacher has, e.g. ["class_teacher","subject_teacher"]' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  roleCodes?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   department?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Qualifications picked from the list, e.g. ["B.Ed","M.Sc"]' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  degrees?: string[];
+
+  @ApiPropertyOptional({ description: 'Give app access now: email (defaults to the teacher email) and a starting password' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NewFamilyLoginDto)
+  login?: NewFamilyLoginDto;
 
   @ApiPropertyOptional({ description: 'Single qualification string' })
   @IsOptional()

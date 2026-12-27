@@ -1337,6 +1337,12 @@ export class FeesService {
       throw new NotFoundException('Fee structure not found');
     }
 
+    // a changed late fee rule applies to this plan's unpaid bills straight away (not at the next hourly check)
+    const lateKeys = ['lateFeePenalty', 'lateFeeType', 'lateFeeRepeat', 'lateFeeMax', 'gracePeriodDays'];
+    if (lateKeys.some(k => (dto as any)[k] !== undefined)) {
+      await this.lateFees.applyLateFeesForPlan(schoolCode, id).catch(e => this.logger?.warn?.(`late fees: ${e?.message}`));
+    }
+
     // Unpaid bills follow the plan (new prices, new due day, or new billing cycle).
     const sync = await this.syncUnpaidBills(structure, schoolCode);
     const out: any = typeof (structure as any).toObject === 'function' ? (structure as any).toObject() : structure;

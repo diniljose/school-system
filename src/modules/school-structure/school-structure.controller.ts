@@ -45,7 +45,8 @@ export class SchoolStructureController {
   constructor(private readonly svc: SchoolStructureService) {}
 
   @Get('classes')
-  @RequirePermissions('class:view')
+  // any staff who work with students, fees or attendance need the class names (students and parents are stopped by the family check)
+  @RequirePermissions('class:view', 'student:view', 'fee:view', 'attendance:view')
   @ApiOperation({ summary: 'Every class and section with students, seats, class teacher and subject teachers' })
   classes(@Query() q: YearQueryDto, @Req() req: any) {
     return this.svc.classesOverview(ctx(req).code, q.academicYearId);

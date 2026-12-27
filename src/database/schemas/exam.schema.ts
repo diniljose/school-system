@@ -106,6 +106,17 @@ export class Exam {
   @Prop({ default: true })
   isActive: boolean;
 
+  // Who set it up. A 'teacher' exam is a class test a teacher made for the classes and subjects they teach;
+  // that teacher may change, delete and publish it. 'school' exams are run by the school leaders.
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  createdBy: Types.ObjectId;
+
+  @Prop()
+  createdByName: string;
+
+  @Prop({ default: 'school', enum: ['school', 'teacher'] })
+  scope: string;
+
   // Study leave days - dates where no exam is scheduled but it's part of exam period
   @Prop({ type: [Date], default: [] })
   studyLeaveDays: Date[];

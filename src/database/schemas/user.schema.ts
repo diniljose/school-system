@@ -30,6 +30,10 @@ export class User {
   @Prop({ type: String })
   roleCode: string; // Code of the custom role from Role collection (e.g., 'senior_teacher')
 
+  /** More roles this person also has (e.g. a class teacher who is also a subject teacher). Their permissions are added together. */
+  @Prop({ type: [String], default: [] })
+  extraRoleCodes: string[];
+
   @Prop({ type: [String], default: [] })
   permissions: string[];
 

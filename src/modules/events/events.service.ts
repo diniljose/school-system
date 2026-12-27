@@ -14,11 +14,17 @@ import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { QueryEventDto } from './dto/query-event.dto';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { familyPlaces } from '../my-class/my-class.service';
 
 export interface TenantContext {
   schoolCode?: string;
   isTenantUser?: boolean;
+  /** the signed-in person; students and parents only see events meant for them */
+  user?: any;
 }
+
+/** What a student or parent may not see on an event. */
+const FAMILY_HIDDEN = '-budget -notes -createdBy -responsibleTeachers';
 
 @Injectable()
 export class EventsService {
@@ -40,6 +46,29 @@ export class EventsService {
       );
     }
     return this.eventModel;
+  }
+
+  /**
+   * For a student or parent: only events for everyone or for their group, and for all classes or one of theirs.
+   * Staff: null (no limit).
+   */
+  private async familyCondition(context?: TenantContext): Promise<any | null> {
+    const role = context?.user?.role;
+    if (role !== 'student' && role !== 'parent') return null;
+    const places = await familyPlaces(this.tenantDatabaseService, context!.user).catch(() => []);
+    const classIds = [...new Set(places.map(p => p.classId))].map(id => new Types.ObjectId(id));
+    return {
+      $and: [
+        { $or: [{ visibility: { $exists: false } }, { visibility: { $size: 0 } }, { visibility: { $in: ['all', role === 'student' ? 'students' : 'parents'] } }] },
+        { $or: [{ targetClasses: { $exists: false } }, { targetClasses: { $size: 0 } }, ...(classIds.length ? [{ targetClasses: { $in: classIds } }] : [])] },
+      ],
+    };
+  }
+  private async limitForFamily(filter: any, context?: TenantContext): Promise<boolean> {
+    const cond = await this.familyCondition(context);
+    if (!cond) return false;
+    filter.$and = [...(filter.$and || []), cond];
+    return true;
   }
 
   /**
@@ -175,20 +204,23 @@ export class EventsService {
       });
     }
     if (and.length) filter.$and = and;
+    const family = await this.limitForFamily(filter, context);
 
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
 
     const [events, total] = await Promise.all([
-      eventModel
+      (family
+        ? eventModel.find(filter).select(FAMILY_HIDDEN).populate('targetClasses', 'name grade').populate('academicYear', 'name')
+        : eventModel
         .find(filter)
         .populate('targetClasses', 'name grade')
         .populate('academicYear', 'name')
         .populate('createdBy', 'firstName lastName')
         .populate('responsibleTeachers', 'firstName lastName')
         .populate('assignedStudents', 'firstName lastName rollNumber')
-        .populate('leaders', 'firstName lastName rollNumber')
+        .populate('leaders', 'firstName lastName rollNumber'))
         .skip(skip)
         .limit(limit)
         .sort({ startDate: 1 }),
@@ -227,8 +259,10 @@ export class EventsService {
       filter.school = new Types.ObjectId(schoolId);
     }
 
+    const family = await this.limitForFamily(filter, context);
     const events = await eventModel
       .find(filter)
+      .select(family ? FAMILY_HIDDEN : '')
       .populate('targetClasses', 'name')
       .sort({ startDate: 1 })
       .limit(limitCount);
@@ -260,8 +294,10 @@ export class EventsService {
       filter.school = new Types.ObjectId(schoolId);
     }
 
+    const family = await this.limitForFamily(filter, context);
     const events = await eventModel
       .find(filter)
+      .select(family ? FAMILY_HIDDEN : '')
       .populate('targetClasses', 'name')
       .sort({ startDate: 1 });
 
@@ -295,8 +331,10 @@ export class EventsService {
       filter.school = new Types.ObjectId(schoolId);
     }
 
+    const family = await this.limitForFamily(filter, context);
     const events = await eventModel
       .find(filter)
+      .select(family ? FAMILY_HIDDEN : '')
       .populate('targetClasses', 'name')
       .sort({ startDate: 1 });
 
@@ -312,6 +350,11 @@ export class EventsService {
     const filter: any = { _id: id, isActive: true };
     if (!context?.isTenantUser) {
       filter.school = new Types.ObjectId(schoolId);
+    }
+    if (await this.limitForFamily(filter, context)) {
+      const ev = await eventModel.findOne(filter).select(FAMILY_HIDDEN).populate('targetClasses', 'name grade').populate('academicYear', 'name startDate endDate');
+      if (!ev) throw new NotFoundException('Event not found');
+      return { success: true, data: ev };
     }
 
     const event = await eventModel

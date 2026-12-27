@@ -27,7 +27,7 @@ import { TimetableSchema } from './schemas/timetable.schema';
 import { NotificationSchema } from './schemas/notification.schema';
 import { AcademicYearSchema } from './schemas/academic-year.schema';
 import { SettingsSchema } from './schemas/settings.schema';
-import { RoleSchema, DEFAULT_SCHOOL_ROLES } from './schemas/role.schema';
+import { RoleSchema, DEFAULT_SCHOOL_ROLES, ROLE_DEFAULT_UPGRADES } from './schemas/role.schema';
 import { EnrollmentSchema } from './schemas/enrollment.schema';
 import { EventSchema } from './schemas/event.schema';
 import { ClassTeacherAssignmentSchema } from './schemas/class-teacher-assignment.schema';
@@ -37,6 +37,7 @@ import { PromotionSchema } from './schemas/promotion.schema';
 import { TransferSchema } from './schemas/transfer.schema';
 import { StaffMemberSchema } from './schemas/staff-member.schema';
 import { TeachingHistorySchema } from './schemas/teaching-history.schema';
+import { StudentGoalSchema, RevisionProgressSchema, AchievementSchema } from './schemas/student-growth.schema';
 
 // Schema registry for tenant databases
 const TENANT_SCHEMAS: Record<string, Schema> = {
@@ -67,6 +68,9 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   School: SchoolSchema,
   StaffMember: StaffMemberSchema,
   TeachingHistory: TeachingHistorySchema,
+  StudentGoal: StudentGoalSchema,
+  RevisionProgress: RevisionProgressSchema,
+  Achievement: AchievementSchema,
 };
 
 // Ids inside free-form lists (attendance marks, result subjects …) are saved and searched as real ids
@@ -111,6 +115,7 @@ export class TenantDatabaseService implements OnModuleDestroy {
 
       this.connections.set(dbName, connection);
       this.logger.log(`Connected to school database: ${dbName}`);
+      await this.upgradeRoleDefaults(connection, schoolCode);
       return connection;
     } catch (error) {
       this.logger.error(
@@ -141,6 +146,40 @@ export class TenantDatabaseService implements OnModuleDestroy {
       `School database initialized with schemas for: ${this.getDatabaseName(schoolCode)}`,
     );
     return connection;
+  }
+
+  /**
+   * Adds permissions that the built-in roles gained in a newer version (ROLE_DEFAULT_UPGRADES).
+   * Each step runs once per school; the step number is kept in the school's `app_meta` collection.
+   */
+  private async upgradeRoleDefaults(connection: Connection, schoolCode: string): Promise<void> {
+    try {
+      const db = connection.db;
+      if (!db) return;
+      const meta = db.collection('app_meta');
+      const doc: any = await meta.findOne({ _id: 'roleDefaults' as any });
+      const done = Number(doc?.version) || 0;
+      const todo = ROLE_DEFAULT_UPGRADES.filter(u => u.version > done).sort((a, b) => a.version - b.version);
+      if (!todo.length) return;
+      const roles = db.collection('roles');
+      // a brand-new school gets the current defaults when it is created; only older schools need the steps
+      if (await roles.countDocuments({}) === 0) {
+        await meta.updateOne({ _id: 'roleDefaults' as any }, { $set: { version: todo[todo.length - 1].version, at: new Date() } }, { upsert: true });
+        return;
+      }
+      for (const step of todo) {
+        for (const [code, perms] of Object.entries(step.add || {})) {
+          await roles.updateOne({ code, isSystemRole: true }, { $addToSet: { permissions: { $each: perms } } });
+        }
+        for (const [code, perms] of Object.entries(step.remove || {})) {
+          await roles.updateOne({ code, isSystemRole: true }, { $pull: { permissions: { $in: perms } } } as any);
+        }
+        await meta.updateOne({ _id: 'roleDefaults' as any }, { $set: { version: step.version, at: new Date() } }, { upsert: true });
+        this.logger.log(`[${schoolCode}] role defaults updated to step ${step.version}`);
+      }
+    } catch (e: any) {
+      this.logger.warn(`[${schoolCode}] could not update role defaults: ${e?.message}`);
+    }
   }
 
   /**

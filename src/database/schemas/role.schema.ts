@@ -50,6 +50,7 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Full administrative access to the school',
     isSystemRole: true,
     permissions: [
+      'achievement:view', 'achievement:create', 'achievement:delete', // achievements
       // User management
       'user:create', 'user:view', 'user:update', 'user:delete',
       // Role management
@@ -110,6 +111,7 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'School principal with full view and limited edit access',
     isSystemRole: true,
     permissions: [
+      'achievement:view', 'achievement:create', 'achievement:delete', // achievements
       // User management
       'user:view', 'user:create', 'user:update',
       // Role management
@@ -169,6 +171,7 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Vice principal with similar access to principal',
     isSystemRole: true,
     permissions: [
+      'achievement:view', 'achievement:create', 'achievement:delete', // achievements
       // User management
       'user:view', 'user:create', 'user:update',
       // Role management
@@ -192,7 +195,7 @@ export const DEFAULT_SCHOOL_ROLES = [
       // Fee management
       'fee:view', 'fee:create', 'fee:update',
       // Attendance
-      'attendance:view', 'attendance:create', 'attendance:update',
+      'attendance:view',
       // Timetable
       'timetable:view', 'timetable:create', 'timetable:update',
       // Transport
@@ -228,6 +231,7 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Teacher with administrative access to assigned classes',
     isSystemRole: true,
     permissions: [
+      'achievement:view', 'achievement:create', // achievements
       'dashboard:view',
       'student:view', 'student:create', 'student:update', 'student:approve', // For assigned classes only
       'parent:view', 'parent:create', 'parent:update',
@@ -235,9 +239,9 @@ export const DEFAULT_SCHOOL_ROLES = [
       'subject:view',
       'section:view',
       'teacher:view',
-      'exam:view',
+      'exam:view', 'exam:create_own', // class tests for the classes and subjects they teach
       'result:view', 'result:create', 'result:update', // For assigned classes only
-      'attendance:view', 'attendance:create', 'attendance:update', // For assigned classes only
+      'attendance:view', 'attendance:mark_own', // marks attendance only where they are the class teacher
       'timetable:view',
       'report:view',
       'notification:create', 'notification:view',
@@ -252,6 +256,7 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Regular teacher with basic access',
     isSystemRole: true,
     permissions: [
+      'achievement:view', 'achievement:create', // achievements
       'dashboard:view',
       'student:view',
       'parent:view',
@@ -259,9 +264,9 @@ export const DEFAULT_SCHOOL_ROLES = [
       'subject:view',
       'section:view',
       'teacher:view',
-      'exam:view',
+      'exam:view', 'exam:create_own', // class tests for the classes and subjects they teach
       'result:view', 'result:create', 'result:update',
-      'attendance:view', 'attendance:create', 'attendance:update',
+      'attendance:view', 'attendance:mark_own', // marks attendance only where they are the class teacher
       'timetable:view',
       'notification:view',
       'event:view',
@@ -274,15 +279,16 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Teacher with access to assigned subjects',
     isSystemRole: true,
     permissions: [
+      'achievement:view', // achievements
       'dashboard:view',
       'student:view',
       'class:view',
       'subject:view',
       'section:view',
       'teacher:view',
-      'exam:view',
+      'exam:view', 'exam:create_own', // class tests for the classes and subjects they teach
       'result:view', 'result:create', 'result:update', // For assigned subjects only
-      'attendance:view', 'attendance:create', 'attendance:update',
+      'attendance:view', 'attendance:mark_own', // marks attendance only where they are the class teacher
       'timetable:view',
       'notification:view',
       'event:view',
@@ -335,12 +341,16 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Parent with view access to their children only',
     isSystemRole: true,
     permissions: [
+      'achievement:view', // achievements
+      'dashboard:view', // Their own family dashboard
       'student:view', // Own children only
       'result:view',  // Own children only
       'attendance:view', // Own children only
       'fee:view', // Own children only
+      'subject:view', // Their children's class only
+      'timetable:view', // Their children's class only
       'notification:view',
-      'event:view', // View school events
+      'event:view', // Events for their family
     ],
   },
   {
@@ -349,12 +359,15 @@ export const DEFAULT_SCHOOL_ROLES = [
     description: 'Student with view access to own data',
     isSystemRole: true,
     permissions: [
+      'achievement:view', // achievements
+      'dashboard:view', // Their own dashboard
       'result:view', // Own only
       'attendance:view', // Own only
-      'timetable:view',
-      'subject:view',
+      'fee:view', // Own bills only
+      'timetable:view', // Own class only
+      'subject:view', // Own class only
       'notification:view',
-      'event:view', // View school events
+      'event:view', // Events for them and their class
     ],
   },
 ];
@@ -380,13 +393,13 @@ export const ALL_PERMISSIONS = [
   // Subject management
   'subject:create', 'subject:view', 'subject:update', 'subject:delete',
   // Exam management
-  'exam:create', 'exam:view', 'exam:update', 'exam:delete',
+  'exam:create', 'exam:view', 'exam:update', 'exam:delete', 'exam:create_own',
   // Result management
   'result:create', 'result:view', 'result:update', 'result:delete', 'result:publish',
   // Fee management
   'fee:create', 'fee:view', 'fee:update', 'fee:delete',
   // Attendance
-  'attendance:create', 'attendance:view', 'attendance:update', 'attendance:delete',
+  'attendance:create', 'attendance:view', 'attendance:update', 'attendance:delete', 'attendance:mark_own',
   // Timetable
   'timetable:create', 'timetable:view', 'timetable:update', 'timetable:delete',
   // Transport
@@ -409,6 +422,8 @@ export const ALL_PERMISSIONS = [
   'enrollment:create', 'enrollment:view', 'enrollment:update', 'enrollment:delete', 'enrollment:bulk',
   // Events
   'event:create', 'event:view', 'event:update', 'event:delete',
+  // Achievements (students' prizes, certificates, competitions)
+  'achievement:view', 'achievement:create', 'achievement:delete',
   // Class-Teacher Assignments
   'class-assignment:create', 'class-assignment:view', 'class-assignment:update', 'class-assignment:delete',
   // School management
@@ -417,4 +432,58 @@ export const ALL_PERMISSIONS = [
   'subscription:create', 'subscription:view', 'subscription:update', 'subscription:delete',
   // Section management
   'section:create', 'section:view', 'section:update', 'section:delete',
+];
+
+
+/**
+ * Permissions added to the built-in roles after schools already exist. Each step runs once per school
+ * (the school's database remembers the last step), so a school that later takes a permission away keeps it away.
+ */
+export const ROLE_DEFAULT_UPGRADES: { version: number; add?: Record<string, string[]>; remove?: Record<string, string[]> }[] = [
+  {
+    version: 1,
+    // students and parents see every part of the app that is about their own family (pages show only their own data)
+    add: {
+      student: ['dashboard:view', 'fee:view', 'timetable:view', 'subject:view', 'result:view', 'attendance:view', 'notification:view', 'event:view'],
+      parent: ['dashboard:view', 'subject:view', 'timetable:view', 'student:view', 'result:view', 'attendance:view', 'fee:view', 'notification:view', 'event:view'],
+    },
+  },
+  {
+    version: 2,
+    // achievements: families see their own, teachers add them, leaders can also remove them
+    add: {
+      school_admin: ['achievement:view', 'achievement:create', 'achievement:delete'],
+      principal: ['achievement:view', 'achievement:create', 'achievement:delete'],
+      vice_principal: ['achievement:view', 'achievement:create', 'achievement:delete'],
+      class_teacher: ['achievement:view', 'achievement:create'],
+      teacher: ['achievement:view', 'achievement:create'],
+      subject_teacher: ['achievement:view'],
+      student: ['achievement:view'],
+      parent: ['achievement:view'],
+    },
+  },
+  {
+    version: 3,
+    // teachers can set class tests for the classes and subjects they teach (school-wide exams stay with leaders)
+    add: {
+      class_teacher: ['exam:create_own'],
+      teacher: ['exam:create_own'],
+      subject_teacher: ['exam:create_own'],
+    },
+  },
+  {
+    version: 4,
+    // attendance is marked by the principal/admin and by the class teacher of that section only
+    add: {
+      class_teacher: ['attendance:mark_own'],
+      teacher: ['attendance:mark_own'],
+      subject_teacher: ['attendance:mark_own'],
+    },
+    remove: {
+      vice_principal: ['attendance:create', 'attendance:update'],
+      class_teacher: ['attendance:create', 'attendance:update'],
+      teacher: ['attendance:create', 'attendance:update'],
+      subject_teacher: ['attendance:create', 'attendance:update'],
+    },
+  },
 ];

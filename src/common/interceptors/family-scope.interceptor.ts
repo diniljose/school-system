@@ -2,6 +2,7 @@ import { CallHandler, ExecutionContext, ForbiddenException, Injectable, NestInte
 import { Types } from 'mongoose';
 import { Observable } from 'rxjs';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { familyPlaces } from '../../modules/my-class/my-class.service';
 
 /**
  * Parents and students may only see their own family's records.
@@ -39,7 +40,13 @@ const CLOSED: RegExp[] = [
   /^\/dashboard\/(stats|recent-activities|teacher)/i, /^\/transfers/i, /^\/promotions/i, /^\/enrollments/i,
   /^\/year-end\/(years|overview|section)/i, /^\/attendance\/(class|daily-summary|status)/i,
   /^\/results\/(class|top-performers|analysis|entry|analytics\/class)/i, /^\/insights\/teacher/i,
+  // other classes' subjects, teachers, timetables and exams: a family gets their own from /my-class
+  /^\/achievements(\/|$)/i, /^\/subjects(\/|$)/i, /^\/classes(\/|$)/i, /^\/teachers(\/|$)/i, /^\/exams\/?$/i, /^\/events\/stats/i,
+  /^\/timetable\/?$/i, /^\/timetable\/(?!class\/)/i,
 ];
+
+/** A class timetable a family may open only for their own child's class and section. */
+const CLASS_TIMETABLE = /^\/timetable\/class\/([0-9a-f]{24})\/([^/]+)\/?$/i;
 
 @Injectable()
 export class FamilyScopeInterceptor implements NestInterceptor {
@@ -53,6 +60,15 @@ export class FamilyScopeInterceptor implements NestInterceptor {
 
     const path = String(req.path || req.url || '').replace(/^\/api\/v\d+/i, '').split('?')[0];
     if (CLOSED.some((r) => r.test(path))) throw new ForbiddenException('This is only for school staff');
+
+    const tt = CLASS_TIMETABLE.exec(path);
+    if (tt && req.method === 'GET') {
+      const section = decodeURIComponent(tt[2] || '');
+      const places = await familyPlaces(this.tenants, user).catch(() => []);
+      if (!places.some(p => p.classId.toLowerCase() === tt[1].toLowerCase() && (p.section || '') === (section === '_' ? '' : section))) {
+        throw new ForbiddenException('You can only see your own class timetable');
+      }
+    }
 
     const own = () => this.ownStudents(user);
     for (const r of STUDENT_ID_ROUTES) {

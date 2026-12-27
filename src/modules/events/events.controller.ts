@@ -48,6 +48,7 @@ export class EventsController {
     return this.eventsService.create(createEventDto, schoolId, userId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 
@@ -71,6 +72,7 @@ export class EventsController {
     return this.eventsService.findAll(schoolId, query, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 
@@ -90,6 +92,7 @@ export class EventsController {
       {
         schoolCode: (req as any).user?.schoolCode,
         isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
       },
     );
   }
@@ -105,6 +108,7 @@ export class EventsController {
     return this.eventsService.getTodayEvents(schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 
@@ -127,6 +131,7 @@ export class EventsController {
       {
         schoolCode: (req as any).user?.schoolCode,
         isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
       },
     );
   }
@@ -147,6 +152,7 @@ export class EventsController {
       {
         schoolCode: (req as any).user?.schoolCode,
         isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
       },
     );
   }
@@ -164,6 +170,7 @@ export class EventsController {
     return this.eventsService.findById(id, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 
@@ -181,6 +188,7 @@ export class EventsController {
     return this.eventsService.update(id, updateEventDto, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 
@@ -197,6 +205,7 @@ export class EventsController {
     return this.eventsService.remove(id, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 
@@ -212,6 +221,7 @@ export class EventsController {
     return this.eventsService.cancelEvent(id, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
+      user: (req as any).user,
     });
   }
 }

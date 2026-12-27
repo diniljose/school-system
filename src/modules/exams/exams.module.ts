@@ -11,9 +11,12 @@ import {
   AttendanceSchema,
 } from '../../database/schemas/attendance.schema';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { SchoolStructureModule } from '../school-structure/school-structure.module';
+import { ExamTeacherScopeService } from './exam-teacher-scope';
 
 @Module({
   imports: [
+    SchoolStructureModule,
     MongooseModule.forFeature([
       { name: Exam.name, schema: ExamSchema },
       { name: Class.name, schema: ClassSchema },
@@ -23,7 +26,7 @@ import { TenantDatabaseService } from '../../database/tenant-database.service';
     ]),
   ],
   controllers: [ExamsController],
-  providers: [ExamsService, TenantDatabaseService],
+  providers: [ExamsService, TenantDatabaseService, ExamTeacherScopeService],
   exports: [ExamsService],
 })
 export class ExamsModule {}

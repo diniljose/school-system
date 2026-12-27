@@ -27,28 +27,41 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { BadRequestException } from '@nestjs/common';
+import { ExamTeacherScopeService, can } from './exam-teacher-scope';
 
 @ApiTags('Exams')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('exams')
 export class ExamsController {
-  constructor(private readonly examsService: ExamsService) {}
+  constructor(private readonly examsService: ExamsService, private readonly teacherScope: ExamTeacherScopeService) {}
 
   @Post()
-  @RequirePermissions('exam:create')
-  @ApiOperation({ summary: 'Create a new exam' })
+  @RequirePermissions('exam:create', 'exam:create_own')
+  @ApiOperation({ summary: 'Create a new exam (teachers: a class test for the classes and subjects they teach)' })
   @ApiResponse({ status: 201, description: 'Exam created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   async create(
     @Body() createExamDto: CreateExamDto,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
     @Req() req: Request,
   ) {
+    const own = !can(user, 'exam:create');
+    if (own) await this.teacherScope.checkTest(user, createExamDto);
+    const meta = { createdBy: user?.id || user?.sub, createdByName: await this.teacherScope.creatorName(user), scope: own ? 'teacher' : 'school' };
     return this.examsService.create(createExamDto, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
-    });
+    }, meta);
+  }
+
+  @Get('my-teaching')
+  @RequirePermissions('exam:create', 'exam:create_own')
+  @ApiOperation({ summary: 'The class sections and subjects the signed-in teacher can set tests for' })
+  myTeaching(@CurrentUser() user: any, @Query('academicYear') academicYear?: string) {
+    return this.teacherScope.places(user, academicYear);
   }
 
   @Get()
@@ -177,17 +190,29 @@ export class ExamsController {
   }
 
   @Patch(':id')
-  @RequirePermissions('exam:update')
+  @RequirePermissions('exam:update', 'exam:create_own')
   @ApiOperation({ summary: 'Update exam' })
-  @ApiResponse({ status: 200, description: 'Exam updated successfully' })
-  @ApiResponse({ status: 404, description: 'Exam not found' })
   @ApiParam({ name: 'id', description: 'Exam ID' })
   async update(
     @Param('id') id: string,
     @Body() updateExamDto: UpdateExamDto,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
     @Req() req: Request,
   ) {
+    if (!can(user, 'exam:update')) {
+      const exam: any = await this.teacherScope.ownExam(user, id);
+      const d: any = updateExamDto;
+      if (d.classes && !d.schedule) throw new BadRequestException('Change the classes through the test papers.');
+      // check the test as it will be after this change
+      const merged: any = {
+        examType: d.examType ?? exam.examType, academicYear: d.academicYear ?? exam.academicYear,
+        startDate: d.startDate ?? exam.startDate, endDate: d.endDate ?? exam.endDate,
+        schedule: d.schedule ?? (exam.schedule || []).map((x: any) => ({ ...x, class: String(x.class), subject: String(x.subject) })),
+      };
+      await this.teacherScope.checkTest(user, merged);
+      if (d.schedule) { d.schedule = merged.schedule; d.classes = merged.classes; d.sections = merged.sections; }
+    }
     return this.examsService.update(id, updateExamDto, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
@@ -195,7 +220,7 @@ export class ExamsController {
   }
 
   @Delete(':id')
-  @RequirePermissions('exam:delete')
+  @RequirePermissions('exam:delete', 'exam:create_own')
   @ApiOperation({ summary: 'Delete exam' })
   @ApiResponse({ status: 200, description: 'Exam deleted successfully' })
   @ApiResponse({ status: 404, description: 'Exam not found' })
@@ -203,7 +228,12 @@ export class ExamsController {
   async remove(
     @Param('id') id: string,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
   ) {
+    if (!can(user, 'exam:delete')) {
+      await this.teacherScope.ownExam(user, id);
+      if (await this.teacherScope.hasMarks(user, id)) throw new BadRequestException('Marks have already been entered for this test, so it cannot be deleted. Ask the school office if it must go.');
+    }
     return this.examsService.remove(id, schoolId);
   }
 
@@ -238,7 +268,7 @@ export class ExamsController {
   }
 
   @Post(':id/schedule')
-  @RequirePermissions('exam:update')
+  @RequirePermissions('exam:update', 'exam:create_own')
   @ApiOperation({ summary: 'Add schedule item to exam' })
   @ApiResponse({ status: 201, description: 'Schedule added successfully' })
   @ApiResponse({ status: 404, description: 'Exam not found' })
@@ -247,8 +277,14 @@ export class ExamsController {
     @Param('id') id: string,
     @Body() scheduleDto: ExamScheduleDto,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
     @Req() req: Request,
   ) {
+    if (!can(user, 'exam:update')) {
+      const exam: any = await this.teacherScope.ownExam(user, id);
+      const schedule = [...(exam.schedule || []).map((x: any) => ({ ...x, class: String(x.class), subject: String(x.subject) })), { ...scheduleDto }];
+      await this.teacherScope.checkTest(user, { ...exam, schedule });
+    }
     return this.examsService.addSchedule(id, scheduleDto, schoolId, {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
@@ -256,7 +292,7 @@ export class ExamsController {
   }
 
   @Patch(':id/schedule/:scheduleId')
-  @RequirePermissions('exam:update')
+  @RequirePermissions('exam:update', 'exam:create_own')
   @ApiOperation({ summary: 'Update schedule item' })
   @ApiResponse({ status: 200, description: 'Schedule updated successfully' })
   @ApiResponse({ status: 404, description: 'Exam or schedule item not found' })
@@ -267,7 +303,15 @@ export class ExamsController {
     @Param('scheduleId') scheduleId: string,
     @Body() scheduleDto: ExamScheduleDto,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
   ) {
+    if (!can(user, 'exam:update')) {
+      const exam: any = await this.teacherScope.ownExam(user, id);
+      const schedule = (exam.schedule || []).map((x: any) => String(x._id) === scheduleId
+        ? { ...x, ...scheduleDto, class: String((scheduleDto as any).class || x.class), subject: String((scheduleDto as any).subject || x.subject) }
+        : { ...x, class: String(x.class), subject: String(x.subject) });
+      await this.teacherScope.checkTest(user, { ...exam, schedule });
+    }
     return this.examsService.updateSchedule(
       id,
       scheduleId,
@@ -277,7 +321,7 @@ export class ExamsController {
   }
 
   @Delete(':id/schedule/:scheduleId')
-  @RequirePermissions('exam:update')
+  @RequirePermissions('exam:update', 'exam:create_own')
   @ApiOperation({ summary: 'Remove schedule item from exam' })
   @ApiResponse({ status: 200, description: 'Schedule removed successfully' })
   @ApiResponse({ status: 404, description: 'Exam or schedule item not found' })
@@ -287,7 +331,9 @@ export class ExamsController {
     @Param('id') id: string,
     @Param('scheduleId') scheduleId: string,
     @CurrentUser('school') schoolId: string,
+    @CurrentUser() user: any,
   ) {
+    if (!can(user, 'exam:update')) await this.teacherScope.ownExam(user, id);
     return this.examsService.removeSchedule(id, scheduleId, schoolId);
   }
 
