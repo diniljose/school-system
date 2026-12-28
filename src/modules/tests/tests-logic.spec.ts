@@ -1,0 +1,92 @@
+import { grade, normalise, blankCount, problemWith } from './grading';
+import { questionsFromNotes, searchWords } from './notes-to-questions';
+
+const mcq = { type: 'mcq', options: [{ id: 'a', correct: false }, { id: 'b', correct: true }, { id: 'c' }] };
+const multi = { type: 'mcq', multi: true, options: [{ id: 'a', correct: true }, { id: 'b', correct: true }, { id: 'c' }, { id: 'd' }] };
+
+describe('grading', () => {
+  it('single-answer mcq: right / wrong / two picks', () => {
+    expect(grade(mcq, 2, { choice: ['b'] })).toEqual({ marks: 2, auto: true });
+    expect(grade(mcq, 2, { choice: ['a'] })).toEqual({ marks: 0, auto: true });
+    expect(grade(mcq, 2, { choice: ['a', 'b'] })).toEqual({ marks: 0, auto: true });
+    expect(grade(mcq, 2, null)).toEqual({ marks: 0, auto: true });
+  });
+  it('multi-answer mcq: all or nothing, or part marks', () => {
+    expect(grade(multi, 4, { choice: ['a', 'b'] })).toEqual({ marks: 4, auto: true });
+    expect(grade(multi, 4, { choice: ['a'] })).toEqual({ marks: 0, auto: true });
+    expect(grade(multi, 4, { choice: ['a'] }, true)).toEqual({ marks: 2, auto: true });
+    expect(grade(multi, 4, { choice: ['a', 'c'] }, true)).toEqual({ marks: 0, auto: true });
+    expect(grade(multi, 4, { choice: ['a', 'b', 'c'] }, true)).toEqual({ marks: 2, auto: true });
+  });
+  it('true/false', () => {
+    expect(grade({ type: 'true_false', answerBool: false }, 1, { bool: false })).toEqual({ marks: 1, auto: true });
+    expect(grade({ type: 'true_false', answerBool: false }, 1, { bool: true })).toEqual({ marks: 0, auto: true });
+    expect(grade({ type: 'true_false', answerBool: false }, 1, {})).toEqual({ marks: 0, auto: true });
+  });
+  it('fill in the blank: case, spaces, alternatives, numbers, several blanks', () => {
+    const one = { type: 'fill_blank', text: 'The capital of France is ___.', accepted: ['Paris'] };
+    expect(grade(one, 1, { text: ['  paris. '] })).toEqual({ marks: 1, auto: true });
+    expect(grade(one, 1, { text: ['Lyon'] })).toEqual({ marks: 0, auto: true });
+    const two = { type: 'fill_blank', text: '___ + 2 = ___', accepted: ['2|two', '4'] };
+    expect(grade(two, 2, { text: ['Two', '4.0'] })).toEqual({ marks: 2, auto: true });
+    expect(grade(two, 2, { text: ['2', '5'] })).toEqual({ marks: 1, auto: true });
+  });
+  it('short and long answers wait for the teacher unless clearly right or empty', () => {
+    expect(grade({ type: 'short', accepted: ['H2O|water'] }, 2, { text: ['Water'] })).toEqual({ marks: 2, auto: true });
+    expect(grade({ type: 'short', accepted: ['H2O'] }, 2, { text: ['it is water'] })).toEqual({ pending: true, blank: false });
+    expect(grade({ type: 'short' }, 2, { text: ['  '] })).toEqual({ marks: 0, auto: true });
+    expect(grade({ type: 'long' }, 5, { text: ['An essay'] })).toEqual({ pending: true, blank: false });
+  });
+  it('normalise and blanks', () => {
+    expect(normalise('“Hello,  World!”')).toBe('hello, world');
+    expect(normalise('3.50')).toBe('3.5');
+    expect(blankCount('a ___ b _____ c __')).toBe(2);
+  });
+  it('finds incomplete questions', () => {
+    expect(problemWith({ type: 'mcq', text: 'Q', options: [{ id: 'a', text: 'x' } as any, { id: 'b', text: 'y' } as any] }, 1)).toMatch(/right answer/);
+    expect(problemWith({ type: 'fill_blank', text: 'No blank', accepted: ['x'] }, 1)).toMatch(/___/);
+    expect(problemWith({ type: 'true_false', text: 'Q' }, 1)).toMatch(/True or False/);
+    expect(problemWith({ type: 'long', text: 'Describe' }, 5)).toBeNull();
+  });
+});
+
+const NOTES = `Photosynthesis is the process by which green plants make their own food using sunlight.
+It takes place mainly in the leaves, inside tiny structures called chloroplasts.
+Chloroplasts contain a green pigment called chlorophyll, which absorbs light energy.
+Plants take in carbon dioxide from the air through small pores called stomata.
+Water is absorbed by the roots and carried to the leaves through the xylem.
+During photosynthesis, oxygen is released into the air as a by-product.
+The Indian scientist Jagadish Chandra Bose studied how plants respond to their surroundings in 1901.
+About 70 percent of the oxygen in the atmosphere is produced by marine plants and algae.`;
+
+describe('questions from notes', () => {
+  const qs = questionsFromNotes(NOTES, { max: 12 });
+  it('makes a mix of question types', () => {
+    const kinds = new Set(qs.map(q => q.type));
+    expect(qs.length).toBeGreaterThanOrEqual(6);
+    expect(kinds.has('fill_blank')).toBe(true);
+    expect(kinds.has('mcq')).toBe(true);
+    expect(kinds.has('true_false')).toBe(true);
+    expect(kinds.has('short')).toBe(true);
+  });
+  it('every draft can be marked', () => {
+    for (const q of qs) {
+      if (q.type === 'fill_blank') { expect(q.text).toContain('___'); expect(q.accepted![0]).toBeTruthy(); }
+      if (q.type === 'mcq') { expect(q.options!.filter(o => o.correct)).toHaveLength(1); expect(q.options!.length).toBeGreaterThanOrEqual(3); expect(new Set(q.options!.map(o => o.text.toLowerCase())).size).toBe(q.options!.length); }
+      if (q.type === 'true_false') expect(typeof q.answerBool).toBe('boolean');
+    }
+  });
+  it('a definition becomes a short question', () => {
+    expect(qs.find(q => q.type === 'short')?.text).toBe('What is photosynthesis?');
+  });
+  it('same notes give the same drafts; empty notes give none', () => {
+    expect(questionsFromNotes(NOTES, { max: 12 })).toEqual(qs);
+    expect(questionsFromNotes('  ')).toEqual([]);
+  });
+  it('can limit to chosen types', () => {
+    expect(questionsFromNotes(NOTES, { types: ['mcq'] }).every(q => q.type === 'mcq')).toBe(true);
+  });
+  it('search words drop small and common words', () => {
+    expect(searchWords('The Water cycle', 'and evaporation')).toEqual(['water', 'cycle', 'evaporation']);
+  });
+});

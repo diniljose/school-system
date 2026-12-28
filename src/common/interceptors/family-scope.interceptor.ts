@@ -41,7 +41,7 @@ const CLOSED: RegExp[] = [
   /^\/year-end\/(years|overview|section)/i, /^\/attendance\/(class|daily-summary|status)/i,
   /^\/results\/(class|top-performers|analysis|entry|analytics\/class)/i, /^\/insights\/teacher/i,
   // other classes' subjects, teachers, timetables and exams: a family gets their own from /my-class
-  /^\/achievements(\/|$)/i, /^\/subjects(\/|$)/i, /^\/classes(\/|$)/i, /^\/teachers(\/|$)/i, /^\/exams\/?$/i, /^\/events\/stats/i,
+  /^\/achievements(\/|$)/i, /^\/tests(\/|$)/i, /^\/notes(\/|$)/i, /^\/subjects(\/|$)/i, /^\/classes(\/|$)/i, /^\/teachers(\/|$)/i, /^\/exams\/?$/i, /^\/events\/stats/i,
   /^\/timetable\/?$/i, /^\/timetable\/(?!class\/)/i,
 ];
 

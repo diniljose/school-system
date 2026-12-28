@@ -51,6 +51,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', 'achievement:create', 'achievement:delete', // achievements
+      'test:create', 'test:manage', // question papers and online tests
+      'note:create', 'note:manage', 'note:view', // class notes
       // User management
       'user:create', 'user:view', 'user:update', 'user:delete',
       // Role management
@@ -112,6 +114,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', 'achievement:create', 'achievement:delete', // achievements
+      'test:create', 'test:manage', // question papers and online tests
+      'note:create', 'note:manage', 'note:view', // class notes
       // User management
       'user:view', 'user:create', 'user:update',
       // Role management
@@ -172,6 +176,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', 'achievement:create', 'achievement:delete', // achievements
+      'test:create', 'test:manage', // question papers and online tests
+      'note:create', 'note:manage', 'note:view', // class notes
       // User management
       'user:view', 'user:create', 'user:update',
       // Role management
@@ -232,6 +238,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', 'achievement:create', // achievements
+      'test:create', // question papers and online tests
+      'note:create', 'note:view', // class notes
       'dashboard:view',
       'student:view', 'student:create', 'student:update', 'student:approve', // For assigned classes only
       'parent:view', 'parent:create', 'parent:update',
@@ -257,6 +265,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', 'achievement:create', // achievements
+      'test:create', // question papers and online tests
+      'note:create', 'note:view', // class notes
       'dashboard:view',
       'student:view',
       'parent:view',
@@ -280,6 +290,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', // achievements
+      'test:create', // question papers and online tests
+      'note:create', 'note:view', // class notes
       'dashboard:view',
       'student:view',
       'class:view',
@@ -342,6 +354,7 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', // achievements
+      'test:view', 'note:view', // their child's online tests and class notes
       'dashboard:view', // Their own family dashboard
       'student:view', // Own children only
       'result:view',  // Own children only
@@ -360,6 +373,8 @@ export const DEFAULT_SCHOOL_ROLES = [
     isSystemRole: true,
     permissions: [
       'achievement:view', // achievements
+      'test:take', // question papers and online tests
+      'note:view', // class notes
       'dashboard:view', // Their own dashboard
       'result:view', // Own only
       'attendance:view', // Own only
@@ -424,6 +439,10 @@ export const ALL_PERMISSIONS = [
   'event:create', 'event:view', 'event:update', 'event:delete',
   // Achievements (students' prizes, certificates, competitions)
   'achievement:view', 'achievement:create', 'achievement:delete',
+  // Question papers and online tests
+  'test:create', 'test:manage', 'test:take', 'test:view',
+  // Class notes
+  'note:create', 'note:manage', 'note:view',
   // Class-Teacher Assignments
   'class-assignment:create', 'class-assignment:view', 'class-assignment:update', 'class-assignment:delete',
   // School management
@@ -484,6 +503,39 @@ export const ROLE_DEFAULT_UPGRADES: { version: number; add?: Record<string, stri
       class_teacher: ['attendance:create', 'attendance:update'],
       teacher: ['attendance:create', 'attendance:update'],
       subject_teacher: ['attendance:create', 'attendance:update'],
+    },
+  },
+  {
+    version: 5,
+    // question papers and online tests
+    add: {
+      school_admin: ['test:create', 'test:manage'],
+      principal: ['test:create', 'test:manage'],
+      vice_principal: ['test:create', 'test:manage'],
+      class_teacher: ['test:create'],
+      teacher: ['test:create'],
+      subject_teacher: ['test:create'],
+      student: ['test:take'],
+    },
+  },
+  {
+    version: 6,
+    // online tests are taken from the student's own sign-in, not the parent's
+    add: { student: ['test:take'] },
+    remove: { parent: ['test:take'] },
+  },
+  {
+    version: 7,
+    // class notes, and parents seeing their child's online tests
+    add: {
+      school_admin: ['note:create', 'note:manage', 'note:view'],
+      principal: ['note:create', 'note:manage', 'note:view'],
+      vice_principal: ['note:create', 'note:manage', 'note:view'],
+      class_teacher: ['note:create', 'note:view'],
+      teacher: ['note:create', 'note:view'],
+      subject_teacher: ['note:create', 'note:view'],
+      student: ['note:view'],
+      parent: ['test:view', 'note:view'],
     },
   },
 ];

@@ -38,6 +38,8 @@ import { TransferSchema } from './schemas/transfer.schema';
 import { StaffMemberSchema } from './schemas/staff-member.schema';
 import { TeachingHistorySchema } from './schemas/teaching-history.schema';
 import { StudentGoalSchema, RevisionProgressSchema, AchievementSchema } from './schemas/student-growth.schema';
+import { BankQuestionSchema, TestPaperSchema, TestAttemptSchema, MediaFileSchema } from './schemas/assessment.schema';
+import { ClassNoteSchema } from './schemas/class-note.schema';
 
 // Schema registry for tenant databases
 const TENANT_SCHEMAS: Record<string, Schema> = {
@@ -71,6 +73,11 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   StudentGoal: StudentGoalSchema,
   RevisionProgress: RevisionProgressSchema,
   Achievement: AchievementSchema,
+  BankQuestion: BankQuestionSchema,
+  TestPaper: TestPaperSchema,
+  TestAttempt: TestAttemptSchema,
+  MediaFile: MediaFileSchema,
+  ClassNote: ClassNoteSchema,
 };
 
 // Ids inside free-form lists (attendance marks, result subjects …) are saved and searched as real ids

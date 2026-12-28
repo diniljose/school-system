@@ -164,6 +164,18 @@ export const PERMISSION_MODULES = [
     permissions: ['achievement:view', 'achievement:create', 'achievement:delete'],
   },
   {
+    code: 'test',
+    name: 'Question papers & online tests',
+    description: 'Make question papers (own classes, or all for leaders) and take online tests',
+    permissions: ['test:create', 'test:manage', 'test:take', 'test:view'],
+  },
+  {
+    code: 'note',
+    name: 'Class notes',
+    description: 'Share lesson notes with a class (own classes, or all for leaders) and read them',
+    permissions: ['note:create', 'note:manage', 'note:view'],
+  },
+  {
     code: 'activity-log',
     name: 'Activity Logs',
     description: 'View system activity and audit logs',

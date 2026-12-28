@@ -37,6 +37,10 @@ export class Settings {
   @Prop({ type: [String], default: [] })
   teacherQualifications: string[];
 
+  /** school defaults for online tests (timer, shuffling, when marks show, …) */
+  @Prop({ type: Object })
+  testDefaults?: Record<string, any>;
+
   @Prop({ type: [String], default: [] })
   teacherDesignations: string[];
 
