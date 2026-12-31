@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   Logger,
@@ -74,6 +75,17 @@ export class EventsService {
   /**
    * Create a new event
    */
+  /** An event ends on or after the day it starts; on a one-day event the end time is after the start time. */
+  private checkEventDates(start?: any, end?: any, startTime?: string, endTime?: string) {
+    const s = start ? new Date(start) : null, e = end ? new Date(end) : null;
+    if (s && isNaN(+s)) throw new BadRequestException('Enter a valid start date.');
+    if (e && isNaN(+e)) throw new BadRequestException('Enter a valid end date.');
+    if (s && e && e.toISOString().slice(0, 10) < s.toISOString().slice(0, 10)) throw new BadRequestException('The end date cannot be before the start date.');
+    if (s && e && startTime && endTime && e.toISOString().slice(0, 10) === s.toISOString().slice(0, 10) && endTime <= startTime) {
+      throw new BadRequestException('On a one-day event the end time must be after the start time.');
+    }
+  }
+
   async create(
     dto: CreateEventDto,
     schoolId: string,
@@ -81,6 +93,7 @@ export class EventsService {
     context?: TenantContext,
   ) {
     const eventModel = await this.getEventModel(context);
+    this.checkEventDates(dto.startDate, dto.endDate, (dto as any).startTime, (dto as any).endTime);
 
     const eventData: any = {
       school: new Types.ObjectId(schoolId),
@@ -389,6 +402,10 @@ export class EventsService {
       filter.school = new Types.ObjectId(schoolId);
     }
 
+    if (dto.startDate || dto.endDate || (dto as any).startTime || (dto as any).endTime) {
+      const cur: any = await eventModel.findOne(filter).select('startDate endDate startTime endTime').lean();
+      this.checkEventDates(dto.startDate || cur?.startDate, dto.endDate || cur?.endDate, (dto as any).startTime ?? cur?.startTime, (dto as any).endTime ?? cur?.endTime);
+    }
     const updateData: any = { ...dto };
     if (dto.startDate) updateData.startDate = new Date(dto.startDate);
     if (dto.endDate) updateData.endDate = new Date(dto.endDate);

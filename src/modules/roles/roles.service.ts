@@ -245,6 +245,9 @@ export class RolesService {
       throw new BadRequestException(`Invalid permissions: ${invalidPermissions.join(', ')}`);
     }
 
+    if (['platform_admin', 'super_admin', 'superadmin'].includes(String(createRoleDto.code || '').toLowerCase())) {
+      throw new BadRequestException('This role name is reserved for the platform owner.');
+    }
     const existing = await RoleModel.findOne({ code: createRoleDto.code }).exec();
     if (existing) {
       throw new ConflictException(`Role with code '${createRoleDto.code}' already exists`);

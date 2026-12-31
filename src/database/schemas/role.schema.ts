@@ -120,6 +120,8 @@ export const DEFAULT_SCHOOL_ROLES = [
       'user:view', 'user:create', 'user:update',
       // Role management
       'role:view', 'role:create', 'role:update', 'role:delete',
+      // Delete (the server keeps anyone with school history and only removes records added by mistake)
+      'user:delete', 'student:delete', 'teacher:delete', 'parent:delete', 'class:delete', 'subject:delete', 'exam:delete', 'timetable:delete', 'notification:delete',
       // Dashboard
       'dashboard:view',
       // Student management
@@ -537,5 +539,10 @@ export const ROLE_DEFAULT_UPGRADES: { version: number; add?: Record<string, stri
       student: ['note:view'],
       parent: ['test:view', 'note:view'],
     },
+  },
+  {
+    version: 8,
+    // the principal is the school's top account: they can delete (records with history are kept by the server)
+    add: { principal: ['user:delete', 'student:delete', 'teacher:delete', 'parent:delete', 'class:delete', 'subject:delete', 'exam:delete', 'timetable:delete', 'notification:delete'] },
   },
 ];

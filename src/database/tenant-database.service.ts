@@ -1,3 +1,4 @@
+import { repairAttendanceDays } from './repair-attendance-days';
 /**
  * Multi-Tenant Database Service
  * Manages dynamic database connections per school
@@ -123,6 +124,8 @@ export class TenantDatabaseService implements OnModuleDestroy {
       this.connections.set(dbName, connection);
       this.logger.log(`Connected to school database: ${dbName}`);
       await this.upgradeRoleDefaults(connection, schoolCode);
+      await repairAttendanceDays(connection, (m) => this.logger.log(`[${schoolCode}] ${m}`))
+        .catch((e: any) => this.logger.warn(`[${schoolCode}] could not repair attendance dates: ${e?.message}`));
       return connection;
     } catch (error) {
       this.logger.error(

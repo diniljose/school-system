@@ -1,3 +1,5 @@
+import { schoolDay, endOfSchoolDay, dayKey, todayIn } from '../../common/utils/school-day';
+import { currentSchoolCode } from '../../database/tenant-context';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -42,6 +44,17 @@ export class DashboardService {
     @InjectModel(AuditLog.name) private auditLogModel: Model<AuditLogDocument>,
     private tenantDatabaseService: TenantDatabaseService,
   ) {}
+
+  /** the signed-in school's time zone (School lives in the main database) */
+  private async schoolTimezone(context?: TenantContext): Promise<string | undefined> {
+    try {
+      const code = (context as any)?.schoolCode || currentSchoolCode();
+      const School: any = (this.userModel as any).db?.models?.['School'];
+      if (!code || !School) return undefined;
+      const s: any = await School.findOne({ code: new RegExp(`^${String(code).replace(/[^\w-]/g, '')}$`, 'i') }).select('settings.timezone').lean();
+      return s?.settings?.timezone;
+    } catch { return undefined; }
+  }
 
   private async getAuditLogModel(context?: TenantContext): Promise<Model<AuditLogDocument>> {
     if (context?.isTenantUser && context?.schoolCode) {
@@ -199,11 +212,9 @@ export class DashboardService {
       subjectModel.countDocuments(baseFilter),
     ]);
 
-    // Get today's attendance stats
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayEnd = new Date(today);
-    todayEnd.setHours(23, 59, 59, 999);
+    // Get today's attendance stats (the school's day, stored as its date at 00:00 UTC)
+    const today = todayIn(await this.schoolTimezone(context));
+    const todayEnd = endOfSchoolDay(today);
 
     const todayAttendance = await attendanceModel.aggregate([
       {
@@ -249,8 +260,8 @@ export class DashboardService {
         : 0;
 
     // Get fee collection stats (this month)
-    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-    const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
+    const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+    const monthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1) - 1);
 
     // Fee money fields are netAmount / paidAmount / balanceAmount (there is no `amount`).
     // Revenue = money actually received (payments[] by date), so partial payments count.
@@ -267,7 +278,7 @@ export class DashboardService {
           [{ amount: '$paidAmount', date: { $ifNull: ['$markedPaidAt', '$updatedAt'] } }], []] },
       ],
     };
-    const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const lastMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
 
     const [feeAgg] = await feeModel.aggregate([
       { $match: baseFilter },
@@ -618,7 +629,7 @@ export class DashboardService {
     for (const r of rows) {
       const mine = (r.records || []).find((x: any) => String(x.student) === studentId);
       if (!mine?.status) continue;
-      const d = new Date(r.date); const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const k = dayKey(schoolDay(r.date) || new Date(r.date));
       const cur = byDay.get(k);
       if (!cur || (cur.subject && !r.subject)) byDay.set(k, { status: mine.status, subject: !!r.subject });
     }
@@ -808,10 +819,8 @@ export class DashboardService {
     const subjectCount = (teacher as any).subjects?.length || 0;
 
     // Get today's attendance for teacher's classes
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayEnd = new Date(today);
-    todayEnd.setHours(23, 59, 59, 999);
+    const today = todayIn(await this.schoolTimezone(context));
+    const todayEnd = endOfSchoolDay(today);
 
     let todayAttendance: number | null = null;
     let presentToday = 0;

@@ -1,3 +1,4 @@
+import { friendlyValidationErrors } from '../../common/pipes/friendly-validation';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Param,
   Query,
   UseGuards,
+  ParseArrayPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -78,7 +80,7 @@ export class SettingsController {
   @ApiResponse({ status: 400, description: 'Grade ranges overlap' })
   async updateGradingSystem(
     @CurrentUser('school') schoolId: string,
-    @Body() grades: GradeDto[],
+    @Body(new ParseArrayPipe({ items: GradeDto, whitelist: true, forbidNonWhitelisted: true, exceptionFactory: friendlyValidationErrors })) grades: GradeDto[],
   ) {
     return this.settingsService.updateGradingSystem(schoolId, grades);
   }

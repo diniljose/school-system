@@ -1,3 +1,4 @@
+import { IsOptionalPhone } from '../../../common/validators/phone';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
@@ -84,8 +85,7 @@ export class CreateUserDto {
     example: '+1234567890',
     description: 'User phone number',
   })
-  @IsOptional()
-  @IsString()
+  @IsOptionalPhone()
   phone?: string;
 
   @ApiPropertyOptional({

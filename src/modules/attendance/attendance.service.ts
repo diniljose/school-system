@@ -1,3 +1,4 @@
+import { schoolDay, endOfSchoolDay, nextSchoolDay, todayIn, dayKey } from '../../common/utils/school-day';
 import {
   Injectable,
   NotFoundException,
@@ -88,6 +89,58 @@ export class AttendanceService {
       );
     }
     return this.academicYearModel;
+  }
+
+  /**
+   * Whether a day can have a register: not in the future (by the school's own clock), and — unless the
+   * teacher confirms the school was open — not a weekly off day or a holiday.
+   * Returns { future, offReason } where offReason names the off day / holiday ('' on a normal school day).
+   */
+  async schoolDayInfo(day: Date, context?: TenantContext): Promise<{ future: boolean; offReason: string; today: string }> {
+    let tz: string | undefined; let working: string[] = [];
+    try {
+      const School: any = (this.attendanceModel as any).db?.models?.['School'];
+      const code = context?.schoolCode;
+      if (School && code) {
+        const sc: any = await School.findOne({ code: new RegExp(`^${String(code).replace(/[^\w-]/g, '')}$`, 'i') }).select('settings.timezone settings.workingDays').lean();
+        tz = sc?.settings?.timezone; working = (sc?.settings?.workingDays || []).map((w: any) => String(w).toLowerCase());
+      }
+    } catch { /* fall back to defaults */ }
+    if (!working.length) working = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const today = todayIn(tz);
+    const future = +day > +today;
+    const weekday = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][day.getUTCDay()];
+    const label = day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    let offReason = '';
+    if (!working.includes(weekday)) offReason = `${label} is a weekly off day for your school`;
+    else {
+      try {
+        const Year = await this.getAcademicYearModel(context);
+        const years: any[] = await Year.find({ 'holidays.0': { $exists: true } }).select('holidays').lean();
+        for (const y of years) for (const h of y.holidays || []) {
+          const hd = h?.date ? schoolDay(h.date) : null;
+          if (hd && +hd === +day) { offReason = `${label} is a holiday${h.name ? ` (${h.name})` : ''}`; break; }
+        }
+        if (!offReason && context?.isTenantUser && context?.schoolCode) {
+          const Ev: any = await this.tenantDatabaseService.getTenantModel(context.schoolCode, 'SchoolEvent');
+          const ev: any = await Ev.findOne({
+            isActive: { $ne: false }, status: { $ne: 'cancelled' }, $or: [{ type: 'holiday' }, { isHoliday: true }],
+            startDate: { $lt: nextSchoolDay(day) },
+            $and: [{ $or: [{ endDate: { $gte: day } }, { endDate: null, startDate: { $gte: day } }] }],
+          }).select('title').lean();
+          if (ev) offReason = `${label} is a holiday (${ev.title})`;
+        }
+      } catch { /* a missing calendar never blocks a register */ }
+    }
+    return { future, offReason, today: dayKey(today) };
+  }
+
+  private async checkRegisterDay(day: Date, confirmed: boolean | undefined, context?: TenantContext) {
+    const info = await this.schoolDayInfo(day, context);
+    if (info.future) throw new BadRequestException('Attendance cannot be marked for a future date.');
+    if (info.offReason && !confirmed) {
+      throw new BadRequestException(`${info.offReason}. If the school was open that day, confirm it and save again.`);
+    }
   }
 
   /** The current academic year, so a register only lists students placed in this year. */
@@ -239,15 +292,16 @@ export class AttendanceService {
     }
 
     const [year, month, day] = date.slice(0, 10).split('-').map(Number);
-    const attendanceDate = new Date(year, month - 1, day);
+    const attendanceDate = new Date(Date.UTC(year, month - 1, day));   // one school day = calendar date at 00:00 UTC
     if (
       Number.isNaN(attendanceDate.getTime()) ||
-      attendanceDate.getFullYear() !== year ||
-      attendanceDate.getMonth() !== month - 1 ||
-      attendanceDate.getDate() !== day
+      attendanceDate.getUTCFullYear() !== year ||
+      attendanceDate.getUTCMonth() !== month - 1 ||
+      attendanceDate.getUTCDate() !== day
     ) {
       throw new BadRequestException('Attendance date must be a valid calendar date');
     }
+    await this.checkRegisterDay(attendanceDate, (markAttendanceDto as any).schoolWasOpen === true, context);
 
     const sectionName = section || 'A';
     const filter: any = {
@@ -410,14 +464,17 @@ export class AttendanceService {
     if (!date || !/^\d{4}-\d{2}-\d{2}/.test(date)) throw new BadRequestException('Choose a date');
     const attendanceModel = await this.getAttendanceModel(context);
     const [y, m, d] = date.slice(0, 10).split('-').map(Number);
-    const doc: any = await attendanceModel.findOne({ class: new Types.ObjectId(classId), section: section || 'A', date: new Date(y, m - 1, d), subject: null, period: null }).lean();
-    if (!doc) return { taken: false, lateAfterHours: LATE_EDIT_HOURS };
+    const day = new Date(Date.UTC(y, m - 1, d));
+    if (isNaN(+day) || day.getUTCDate() !== d) throw new BadRequestException('Choose a valid date');
+    const doc: any = await attendanceModel.findOne({ class: new Types.ObjectId(classId), section: section || 'A', date: day, subject: null, period: null }).lean();
+    const dayInfo = await this.schoolDayInfo(day, context);
+    if (!doc) return { taken: false, lateAfterHours: LATE_EDIT_HOURS, future: dayInfo.future, offDay: dayInfo.offReason };
     const takenAt: Date = doc.createdAt;
     const [takenBy, changedBy] = await Promise.all([this.userName(String(doc.markedBy || ''), context), doc.lastChangedBy ? this.userName(String(doc.lastChangedBy), context) : Promise.resolve('')]);
     const counts: Record<string, number> = {};
     for (const r of doc.records || []) counts[r.status] = (counts[r.status] || 0) + 1;
     return {
-      taken: true, takenAt, takenBy, lastChangedAt: doc.lastChangedAt || null, lastChangedBy: changedBy,
+      taken: true, future: dayInfo.future, offDay: dayInfo.offReason, takenAt, takenBy, lastChangedAt: doc.lastChangedAt || null, lastChangedBy: changedBy,
       lateAfter: new Date(new Date(takenAt).getTime() + LATE_EDIT_HOURS * 3600_000), lateAfterHours: LATE_EDIT_HOURS,
       counts, students: (doc.records || []).length,
       changes: (doc.changes || []).slice(-10).reverse().map((c: any) => ({ at: c.at, byName: c.byName, reason: c.reason, late: c.late, notified: c.notified, items: (c.items || []).map((i: any) => ({ name: i.name, from: i.from, to: i.to })) })),
@@ -522,8 +579,9 @@ export class AttendanceService {
       throw new NotFoundException('Class not found');
     }
 
-    const attendanceDate = new Date(date);
-    attendanceDate.setHours(0, 0, 0, 0);
+    const attendanceDate = schoolDay(date);
+    if (!attendanceDate) throw new BadRequestException('Choose a valid date');
+    await this.checkRegisterDay(attendanceDate, (markIndividualDto as any).schoolWasOpen === true, context);
 
     // Build attendance filter - don't filter by school for tenant users
     const filter: any = {
@@ -614,14 +672,14 @@ export class AttendanceService {
     if (startDate || endDate) {
       filter.date = {};
       if (startDate) {
-        const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
+        const start = schoolDay(startDate);
+        if (!start) throw new BadRequestException('Choose a valid start date');
         filter.date.$gte = start;
       }
       if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        filter.date.$lte = end;
+        const end = schoolDay(endDate);
+        if (!end) throw new BadRequestException('Choose a valid end date');
+        filter.date.$lte = endOfSchoolDay(end);
       }
     }
 
@@ -693,8 +751,8 @@ export class AttendanceService {
       throw new NotFoundException('Class not found');
     }
 
-    const attendanceDate = new Date(date);
-    attendanceDate.setHours(0, 0, 0, 0);
+    const attendanceDate = schoolDay(date);
+    if (!attendanceDate) throw new BadRequestException('Choose a valid date');
 
     const filter: any = {
       class: new Types.ObjectId(classId),
@@ -764,10 +822,10 @@ export class AttendanceService {
       throw new NotFoundException('Class not found');
     }
 
-    const startDateObj = new Date(fromDate);
-    startDateObj.setHours(0, 0, 0, 0);
-    const endDateObj = new Date(toDate);
-    endDateObj.setHours(23, 59, 59, 999);
+    const startDateObj = schoolDay(fromDate);
+    const endDay = schoolDay(toDate);
+    if (!startDateObj || !endDay) throw new BadRequestException('Choose valid from and to dates');
+    const endDateObj = endOfSchoolDay(endDay);
 
     const filter: any = {
       class: new Types.ObjectId(classId),
@@ -831,14 +889,14 @@ export class AttendanceService {
     if (startDate || endDate) {
       filter.date = {};
       if (startDate) {
-        const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
+        const start = schoolDay(startDate);
+        if (!start) throw new BadRequestException('Choose a valid start date');
         filter.date.$gte = start;
       }
       if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        filter.date.$lte = end;
+        const end = schoolDay(endDate);
+        if (!end) throw new BadRequestException('Choose a valid end date');
+        filter.date.$lte = endOfSchoolDay(end);
       }
     }
 
@@ -896,8 +954,8 @@ export class AttendanceService {
   }
 
   async getAbsentees(classId: string, section: string, date: string, context?: TenantContext) {
-    const attendanceDate = new Date(date);
-    attendanceDate.setHours(0, 0, 0, 0);
+    const attendanceDate = schoolDay(date);
+    if (!attendanceDate) throw new BadRequestException('Choose a valid date');
 
     const attendanceModel = await this.getAttendanceModel(context);
 
@@ -940,8 +998,9 @@ export class AttendanceService {
     threshold: number = 75,
     context?: TenantContext,
   ) {
-    const endDate = new Date(date);
-    endDate.setHours(23, 59, 59, 999);
+    const day = schoolDay(date);
+    if (!day) throw new BadRequestException('Choose a valid date');
+    const endDate = endOfSchoolDay(day);
 
     const studentModel = await this.getStudentModel(context);
 
@@ -995,11 +1054,9 @@ export class AttendanceService {
     subjectId?: string,
     context?: TenantContext,
   ) {
-    const startDate = new Date(year, month - 1, 1);
-    startDate.setHours(0, 0, 0, 0);
-
-    const endDate = new Date(year, month, 0);
-    endDate.setHours(23, 59, 59, 999);
+    if (!Number.isInteger(+year) || !Number.isInteger(+month) || +month < 1 || +month > 12) throw new BadRequestException('Choose a valid month and year');
+    const startDate = new Date(Date.UTC(+year, +month - 1, 1));
+    const endDate = new Date(Date.UTC(+year, +month, 1) - 1);
 
     const filter: any = {
       'records.student': new Types.ObjectId(studentId),
@@ -1086,11 +1143,9 @@ export class AttendanceService {
   }
 
   async getYearlyReport(studentId: string, year: number, subjectId?: string, context?: TenantContext) {
-    const startDate = new Date(year, 0, 1);
-    startDate.setHours(0, 0, 0, 0);
-
-    const endDate = new Date(year, 11, 31);
-    endDate.setHours(23, 59, 59, 999);
+    if (!Number.isInteger(+year) || +year < 2000 || +year > 2100) throw new BadRequestException('Choose a valid year');
+    const startDate = new Date(Date.UTC(+year, 0, 1));
+    const endDate = new Date(Date.UTC(+year + 1, 0, 1) - 1);
 
     const filter: any = {
       'records.student': new Types.ObjectId(studentId),
@@ -1132,7 +1187,7 @@ export class AttendanceService {
       );
 
       if (studentRecord) {
-        const monthIndex = record.date.getMonth();
+        const monthIndex = new Date(record.date).getUTCMonth();
         const monthData = monthlyData[monthIndex];
 
         monthData.totalDays++;
@@ -1207,10 +1262,10 @@ export class AttendanceService {
   ) {
     const attendanceModel = await this.getAttendanceModel(context);
 
-    const startDate = new Date(fromDate);
-    startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(toDate);
-    endDate.setHours(23, 59, 59, 999);
+    const startDate = schoolDay(fromDate);
+    const lastDay = schoolDay(toDate);
+    if (!startDate || !lastDay) throw new BadRequestException('Choose valid from and to dates');
+    const endDate = endOfSchoolDay(lastDay);
 
     // Build base filter
     const baseFilter: any = {
@@ -1231,7 +1286,7 @@ export class AttendanceService {
       baseFilter.section = section;
     }
 
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const timezone = 'UTC';   // school days are stored as the calendar date at 00:00 UTC
 
     // Aggregate attendance by date - unwind records array to count individual student statuses
     const dailyStats = await attendanceModel.aggregate([

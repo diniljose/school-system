@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Controller,
   Get,
   Post,
@@ -18,6 +19,8 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { TransportService } from './transport.service';
+import { TenantDatabaseService } from '../../database/tenant-database.service';
+import { familyStudentIds } from '../my-class/my-class.service';
 import {
   CreateTransportDto,
   UpdateTransportDto,
@@ -38,7 +41,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @Controller('transport')
 @UseGuards(JwtAuthGuard)
 export class TransportController {
-  constructor(private readonly transportService: TransportService) {}
+  constructor(private readonly transportService: TransportService, private readonly tenants: TenantDatabaseService) {}
 
   // ————————————————————————————————————————————————————
   // CRUD
@@ -54,6 +57,8 @@ export class TransportController {
   }
 
   @Get()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get all vehicles/routes for the school' })
   async findAll(@CurrentUser('school') schoolId: string, @Query() query: QueryTransportDto) {
     return this.transportService.findAll(schoolId, query);
@@ -68,6 +73,8 @@ export class TransportController {
   }
 
   @Get('locations')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get all active vehicle locations (fleet overview)' })
   async getAllLocations(@CurrentUser('school') schoolId: string) {
     return this.transportService.getAllLocations(schoolId);
@@ -82,17 +89,27 @@ export class TransportController {
   }
 
   @Get('student/:studentId')
-  @ApiOperation({ summary: 'Get transport assignment for a specific student' })
+  @ApiOperation({ summary: 'Get transport assignment for a specific student (staff, or the student / parent themselves)' })
   @ApiParam({ name: 'studentId', description: 'Student ID' })
   async getStudentTransport(
     @CurrentUser('school') schoolId: string,
     @CurrentUser('schoolCode') schoolCode: string,
     @Param('studentId') studentId: string,
+    @CurrentUser() user: any,
   ): Promise<any> {
+    // staff need "transport view"; a student or parent may only see their own family's child
+    if (user?.role === 'student' || user?.role === 'parent') {
+      const mine = (await familyStudentIds(this.tenants, user)).map(String);
+      if (!mine.includes(String(studentId))) throw new ForbiddenException('You can only see your own family’s transport.');
+    } else if (!(user?.permissions || []).includes('transport:view')) {
+      throw new ForbiddenException('Insufficient permissions');
+    }
     return this.transportService.getStudentTransport(schoolId, schoolCode, studentId);
   }
 
   @Get(':id')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get a specific vehicle/route by ID' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async findById(@CurrentUser('school') schoolId: string, @Param('id') id: string) {
@@ -165,6 +182,8 @@ export class TransportController {
   // ————————————————————————————————————————————————————
 
   @Patch(':id/location')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:update')
   @ApiOperation({ summary: 'Update vehicle GPS location (called by GPS device/driver app)' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async updateLocation(
@@ -176,6 +195,8 @@ export class TransportController {
   }
 
   @Get(':id/location')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get current location of a vehicle' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async getLocation(@CurrentUser('school') schoolId: string, @Param('id') id: string) {
@@ -183,6 +204,8 @@ export class TransportController {
   }
 
   @Get(':id/tracking-history')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('transport:view')
   @ApiOperation({ summary: 'Get GPS tracking history for route replay' })
   @ApiParam({ name: 'id', description: 'Transport ID' })
   async getTrackingHistory(@CurrentUser('school') schoolId: string, @Param('id') id: string) {

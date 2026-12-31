@@ -292,12 +292,12 @@ export class UsersService {
 
   async remove(id: string, context?: TenantContext): Promise<void> {
     const model = await this.getUserModel(context);
-    const user = await model.findByIdAndUpdate(
-      id,
-      { isActive: false },
-      { new: true },
-    );
-
+    const found: any = await model.findById(id).select('profile role').lean();
+    if (!found) throw new NotFoundException('User not found');
+    // a plain staff login (no student, teacher or parent record behind it) is removed completely;
+    // a login that belongs to a person record is only switched off, so their records stay linked
+    if (!found.profile) { await model.deleteOne({ _id: id }); return; }
+    const user = await model.findByIdAndUpdate(id, { isActive: false }, { new: true });
     if (!user) throw new NotFoundException('User not found');
   }
 

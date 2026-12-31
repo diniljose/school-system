@@ -50,8 +50,8 @@ export function schoolClock(tz: string, now = new Date()) {
     return schoolClock('UTC', now);
   }
   const y = +parts['year'], m = +parts['month'], d = +parts['day'];
-  // attendance is saved at the server's midnight of the school's date (new Date(y, m - 1, d)), so match that
-  const dayStart = new Date(y, m - 1, d);
+  // one school day = its calendar date at 00:00 UTC (see common/utils/school-day)
+  const dayStart = new Date(Date.UTC(y, m - 1, d));
   const weekday = DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   return { y, m, d, dayStart, weekday, time: `${parts['hour']}:${parts['minute']}`, iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
 }
@@ -323,7 +323,7 @@ export class DashboardTodayService {
       const groups = new Map<string, any>();
       for (const r of rows) {
         const d = new Date(r._id);
-        const start = byWeek ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)) : d;
+        const start = byWeek ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7))) : d;
         const k = String(start.getTime());
         const g = groups.get(k) || { date: start, days: 0, all: 0, present: 0, late: 0, absent: 0, off: 0, registers: 0 };
         g.days++; g.all += r.all; g.present += r.present; g.late += r.late; g.absent += r.absent; g.off += r.off; g.registers += r.registers.length;

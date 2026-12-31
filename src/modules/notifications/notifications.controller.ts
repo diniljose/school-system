@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards, BadRequestException } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
@@ -29,6 +29,7 @@ export class NotificationsController {
   @RequirePermissions('notification:create')
   @ApiOperation({ summary: 'How many people a choice of groups / classes / people would reach' })
   preview(@Body() dto: PreviewAudienceDto, @CurrentUser() user: any) {
+    if (!dto?.audience || typeof dto.audience !== 'object') throw new BadRequestException('Choose who should receive it.');
     return this.notifications.preview(user, dto.audience);
   }
 

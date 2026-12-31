@@ -11,6 +11,7 @@ import {
   IsInt,
   MaxLength,
   Min,
+  IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttendanceStatus } from '../../../common/enums/student-status.enum';
@@ -115,4 +116,9 @@ export class MarkAttendanceDto {
   @IsString()
   @MaxLength(200)
   changeReason?: string;
+
+  @ApiPropertyOptional({ description: 'The teacher confirms the school was open on a weekly off day or holiday' })
+  @IsOptional()
+  @IsBoolean()
+  schoolWasOpen?: boolean;
 }

@@ -1,3 +1,4 @@
+import { schoolEvents, STUDENT_PLACED } from '../../common/utils/school-events';
 import { currentSchoolCode } from '../../database/tenant-context';
 import { moveToNextYear } from '../../database/year-moves';
 import {
@@ -113,6 +114,35 @@ export class StudentsService {
     return (await this.studentModelOf());
   }
 
+  /**
+   * Rules the form alone cannot guarantee: a birth date in the past (and at least 2 years ago),
+   * and a section that really exists in the chosen class.
+   */
+  private async checkStudentFacts(dto: any, context?: TenantContext, existing?: any): Promise<void> {
+    if (dto.dateOfBirth) {
+      const d = new Date(dto.dateOfBirth);
+      if (isNaN(+d)) throw new BadRequestException('Enter a valid date of birth.');
+      const twoYearsAgo = new Date(); twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+      if (d > new Date()) throw new BadRequestException('Date of birth cannot be in the future.');
+      if (d > twoYearsAgo) throw new BadRequestException('A student must be at least 2 years old. Check the date of birth.');
+      if (d.getFullYear() < 1900) throw new BadRequestException('Check the date of birth: the year looks wrong.');
+    }
+    const classId = dto.currentClass || existing?.currentClass;
+    const section = dto.currentSection !== undefined ? dto.currentSection : (dto.currentClass ? existing?.currentSection : undefined);
+    if (classId && section && (dto.currentSection !== undefined || dto.currentClass) && Types.ObjectId.isValid(String(classId))) {
+      const code = context?.schoolCode || currentSchoolCode();
+      if (code) {
+        const Cls = await this.tenantDatabaseService.getTenantModel<any>(code, 'Class');
+        const c: any = await Cls.findById(classId).select('name sections.name').lean();
+        if (!c) throw new BadRequestException('Choose a class from the list.');
+        const names = (c.sections || []).map((x: any) => String(x.name));
+        if (names.length && !names.includes(String(section))) {
+          throw new BadRequestException(`${c.name} has no section "${section}". Choose ${names.join(', ')}.`);
+        }
+      }
+    }
+  }
+
   async create(
     createStudentDto: CreateStudentDto,
     schoolId: string,
@@ -120,6 +150,7 @@ export class StudentsService {
     userId?: string,
   ): Promise<Student> {
     const model = await this.getStudentModel(context);
+    await this.checkStudentFacts(createStudentDto, context);
 
     if (!createStudentDto.admissionNumber) {
       createStudentDto.admissionNumber = await this.generateAdmissionNumber(
@@ -191,6 +222,8 @@ export class StudentsService {
         { firstName: createStudentDto.firstName, lastName: createStudentDto.lastName, admissionNumber: createStudentDto.admissionNumber },
       );
     }
+    // their class's fee plan adds the bill now (not at the next hourly run)
+    { const code = context?.schoolCode || currentSchoolCode(); if (code && (saved as any)?.currentClass) schoolEvents.emit(STUDENT_PLACED, { schoolCode: code, studentId: String((saved as any)._id) }); }
 
     return saved;
   }
@@ -260,7 +293,7 @@ export class StudentsService {
       const terms = String(filters.search).trim().split(/\s+/).filter(Boolean).slice(0, 5)
         .map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
       if (terms.length) {
-        query.$and = terms.map(r => ({ $or: [{ firstName: r }, { lastName: r }, { admissionNumber: r }, { rollNumber: r }, { phone: r }, { email: r }] }));
+        query.$and = terms.map(r => ({ $or: [{ firstName: r }, { lastName: r }, { admissionNumber: r }, { rollNumber: r }, { phone: r }, { email: r }, { 'contact.phone': r }, { 'contact.email': r }, { guardianPhone: r }, { 'emergencyContact.phone': r }] }));
       }
     }
 
@@ -417,6 +450,7 @@ export class StudentsService {
 
     // Get previous data for audit log
     const previousStudent = await model.findOne(filter).lean();
+    await this.checkStudentFacts(updateStudentDto, context, previousStudent);
 
     const updateData: Record<string, any> = { ...updateStudentDto };
     if (updateStudentDto.currentClass) {
@@ -457,6 +491,17 @@ export class StudentsService {
       );
     }
 
+    if (student && (updateStudentDto.currentClass || updateStudentDto.currentSection !== undefined)) { const code = context?.schoolCode || currentSchoolCode(); if (code) schoolEvents.emit(STUDENT_PLACED, { schoolCode: code, studentId: id }); }
+    // keep the student's sign-in record in step (name shown in Users and in the app)
+    if (student && (updateStudentDto.firstName !== undefined || updateStudentDto.lastName !== undefined)) {
+      const code = context?.schoolCode || currentSchoolCode();
+      if (code) {
+        const sync: any = {}; if (updateStudentDto.firstName !== undefined) sync.firstName = updateStudentDto.firstName; if (updateStudentDto.lastName !== undefined) sync.lastName = updateStudentDto.lastName;
+        const U = await this.tenantDatabaseService.getTenantModel<any>(code, 'User');
+        const or: any[] = [{ profile: (student as any)._id, role: 'student' }]; if ((student as any).user) or.push({ _id: (student as any).user });
+        await U.updateMany({ $or: or }, { $set: sync }).catch(() => undefined);
+      }
+    }
     return student;
   }
 
@@ -465,7 +510,38 @@ export class StudentsService {
     schoolId: string,
     context?: TenantContext,
     userId?: string,
-  ): Promise<Student> {
+  ): Promise<any> {
+    // A student added by mistake (no attendance, marks, bills, tests or achievements yet) is removed completely,
+    // with their class place and app login. Anyone with school history is kept and marked inactive instead.
+    const code = context?.schoolCode || currentSchoolCode();
+    if (code && Types.ObjectId.isValid(id)) {
+      const M = (n: string) => this.tenantDatabaseService.getTenantModel<any>(code, n);
+      const sid = new Types.ObjectId(id);
+      const [Student, Attendance, Result, Fee, TestAttempt, Achievement, Enrollment, User, Parent, FeeAdjustment] =
+        await Promise.all(['Student', 'Attendance', 'Result', 'Fee', 'TestAttempt', 'Achievement', 'Enrollment', 'User', 'Parent', 'FeeAdjustment'].map(M));
+      const st: any = await Student.findById(sid).lean();
+      if (!st) throw new NotFoundException('Student not found');
+      const [att, res, fee, tests, ach] = await Promise.all([
+        Attendance.countDocuments({ 'records.student': sid }), Result.countDocuments({ student: sid }),
+        Fee.countDocuments({ student: sid, $or: [{ paidAmount: { $gt: 0 } }, { 'payments.0': { $exists: true } }] }), TestAttempt.countDocuments({ student: sid }), Achievement.countDocuments({ student: sid }),
+      ]);
+      const history = att + res + fee + tests + ach;
+      if (history === 0) {
+        await Promise.all([
+          Fee.deleteMany({ student: sid }),   // only bills nobody paid (any payment keeps the student, above)
+          FeeAdjustment.deleteMany({ student: sid }),
+          Enrollment.deleteMany({ student: sid }),
+          User.deleteMany(st.user ? { $or: [{ _id: st.user }, { profile: sid, role: 'student' }] } : { profile: sid, role: 'student' }),
+          Parent.updateMany({ children: sid }, { $pull: { children: sid } } as any),
+        ]);
+        await Student.deleteOne({ _id: sid });
+        if (userId) await this.logActivity(AuditAction.DELETE, id, `Removed student ${st.firstName} ${st.lastName || ''}`.trim(), schoolId, userId, context).catch(() => undefined);
+        return { deleted: true, message: `${st.firstName} ${st.lastName || ''} was removed.`.replace(/\s+\./, '.') };
+      }
+      const kept = await this.updateStatus(id, StudentStatus.INACTIVE, schoolId, context, userId, true);
+      const parts = [att && 'attendance', res && 'marks', fee && 'payments', tests && 'online tests', ach && 'achievements'].filter(Boolean).join(', ');
+      return { ...(kept as any).toObject?.() ?? kept, deleted: false, message: `Kept as inactive because the student already has ${parts}. Their records stay for reports.` };
+    }
     return this.updateStatus(id, StudentStatus.INACTIVE, schoolId, context, userId, true);
   }
 
@@ -541,6 +617,7 @@ export class StudentsService {
       throw new NotFoundException('Student not found');
     }
 
+    { const code = context?.schoolCode || currentSchoolCode(); if (code) schoolEvents.emit(STUDENT_PLACED, { schoolCode: code, studentId }); }
     return student;
   }
 
@@ -1057,6 +1134,7 @@ export class StudentsService {
         throw new BadRequestException('Use Transfers to move a student to another school');
       }
       case StudentAction.WITHDRAW: {
+        if (!String(dto.reason || '').trim()) throw new BadRequestException('Write why the student is leaving, so the record shows it later.');
         // Close current enrollment
         if (student.currentAcademicYear) {
           await enrollmentModel.findOneAndUpdate(
@@ -1123,6 +1201,7 @@ export class StudentsService {
       }
 
       case StudentAction.SUSPEND: {
+        if (!String(dto.reason || '').trim()) throw new BadRequestException('Write why the student is suspended, so the record shows it later.');
         await studentModel.findByIdAndUpdate(studentId, {
           status: StudentStatus.SUSPENDED,
         });
@@ -1135,6 +1214,13 @@ export class StudentsService {
         await studentModel.findByIdAndUpdate(studentId, {
           status: StudentStatus.ACTIVE,
         });
+        // a withdrawn student gets their class place for this year back
+        if (student.currentAcademicYear) {
+          await enrollmentModel.findOneAndUpdate(
+            { student: student._id, academicYear: student.currentAcademicYear, status: EnrollmentStatus.WITHDRAWN },
+            { $set: { status: EnrollmentStatus.ACTIVE }, $unset: { withdrawalDate: 1 } },
+          );
+        }
 
         result.message = 'Student reinstated';
         break;
@@ -1190,6 +1276,8 @@ export class StudentsService {
       .populate('currentClass', 'name grade');
 
     result.data = updatedStudent;
+    // placed, moved, promoted or brought back: their class's fee plan adds any bill now
+    { const code = context?.schoolCode || currentSchoolCode(); if (code && ['enroll', 'change_section', 'promote', 'reinstate', 'approve', 'retain'].includes(String(dto.action))) schoolEvents.emit(STUDENT_PLACED, { schoolCode: code, studentId }); }
     return result;
   }
 

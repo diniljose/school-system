@@ -21,7 +21,7 @@ export class PlatformPublicController {
   @Post('quote')
   @ApiOperation({ summary: 'Price of a plan or a custom pick of modules' })
   quote(@Body() body: any) {
-    return this.platform.quote({ planKey: body?.planKey || null, modules: Array.isArray(body?.modules) ? body.modules : [], billingCycle: body?.billingCycle, students: body?.students });
+    return this.platform.quote({ planKey: typeof body?.planKey === 'string' ? body.planKey : null, modules: Array.isArray(body?.modules) ? body.modules : [], billingCycle: body?.billingCycle, students: body?.students });
   }
 }
 

@@ -8,6 +8,7 @@ import {
   ValidateNested,
   IsBoolean,
   Min,
+  Max,
   IsMongoId,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -71,6 +72,8 @@ export class CreateClassDto {
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
+  @Min(1, { message: 'Capacity must be at least 1 student.' })
+  @Max(200, { message: 'Capacity can be at most 200 students.' })
   capacity?: number;
 
   // Complex nested fields

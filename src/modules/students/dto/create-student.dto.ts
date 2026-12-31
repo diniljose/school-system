@@ -1,3 +1,4 @@
+import { IsOptionalPhone } from '../../../common/validators/phone';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
@@ -29,7 +30,7 @@ class AddressDto {
 
 class ContactDto {
   @ApiPropertyOptional() @IsOptional() @IsEmail() email?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() phone?: string;
+  @ApiPropertyOptional() @IsOptionalPhone() phone?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() emergencyContact?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() address?: string;
 }
@@ -81,7 +82,7 @@ export class CreateStudentDto {
   gender?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsEmail() email?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() phone?: string;
+  @ApiPropertyOptional() @IsOptionalPhone() phone?: string;
 
   @ApiPropertyOptional({ type: AddressDto })
   @IsOptional()
@@ -103,7 +104,7 @@ export class CreateStudentDto {
 
   @ApiPropertyOptional() @IsOptional() @IsString() guardianName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() guardianRelation?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() guardianPhone?: string;
+  @ApiPropertyOptional() @IsOptionalPhone() guardianPhone?: string;
   @ApiPropertyOptional() @IsOptional() @IsEmail() guardianEmail?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() nationality?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() religion?: string;

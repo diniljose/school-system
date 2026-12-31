@@ -33,6 +33,29 @@ export interface TenantContext {
   isTenantUser?: boolean;
 }
 
+/** checks that need two fields together: real dates, paper inside the exam dates, pass mark ≤ max, end time after start */
+function checkExamDates(start: Date, end: Date) {
+  if (isNaN(+start) || isNaN(+end)) throw new BadRequestException('Enter real start and end dates for the exam.');
+  if (end < start) throw new BadRequestException('End date must be after start date');
+}
+function checkPapers(items: any[] | undefined, start?: Date, end?: Date) {
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  (items || []).forEach((it, i) => {
+    const n = (items || []).length > 1 ? ` (paper ${i + 1})` : '';
+    const d = new Date(it.date);
+    if (isNaN(+d)) throw new BadRequestException(`Enter a real date for each paper${n}.`);
+    if (start && end && !isNaN(+new Date(start)) && !isNaN(+new Date(end)) && (day(d) < day(new Date(start)) || day(d) > day(new Date(end))))
+      throw new BadRequestException(`Each paper's date must be between the exam's start and end dates${n}.`);
+    if (it.maxMarks !== undefined && Number(it.maxMarks) <= 0) throw new BadRequestException(`Maximum marks must be more than 0${n}.`);
+    if (it.maxMarks !== undefined && it.passingMarks !== undefined && Number(it.passingMarks) > Number(it.maxMarks))
+      throw new BadRequestException(`Pass marks cannot be more than the maximum marks${n}.`);
+    if (it.startTime && it.endTime && /^\d{1,2}:\d{2}/.test(it.startTime) && /^\d{1,2}:\d{2}/.test(it.endTime)) {
+      const m = (t: string) => { const [h, mm] = t.split(':').map(Number); return h * 60 + mm; };
+      if (m(it.endTime) <= m(it.startTime)) throw new BadRequestException(`A paper's end time must be after its start time${n}.`);
+    }
+  });
+}
+
 @Injectable()
 export class ExamsService {
   constructor(
@@ -133,10 +156,8 @@ export class ExamsService {
   async create(createExamDto: CreateExamDto, schoolId: string, context?: TenantContext, meta?: { createdBy?: string; createdByName?: string; scope?: string }) {
     const startDate = new Date(createExamDto.startDate);
     const endDate = new Date(createExamDto.endDate);
-
-    if (endDate < startDate) {
-      throw new BadRequestException('End date must be after start date');
-    }
+    checkExamDates(startDate, endDate);
+    checkPapers(createExamDto.schedule, startDate, endDate);
 
     const examData: any = {
       ...(meta?.createdBy && Types.ObjectId.isValid(String(meta.createdBy)) ? { createdBy: new Types.ObjectId(String(meta.createdBy)) } : {}),
@@ -149,8 +170,8 @@ export class ExamsService {
       startDate,
       endDate,
       description: createExamDto.description,
-      status: createExamDto.status || 'scheduled',
-      resultsPublished: createExamDto.resultsPublished || false,
+      status: ['draft', 'scheduled', 'ongoing', 'completed', 'cancelled'].includes(String(createExamDto.status)) ? createExamDto.status : 'scheduled',
+      resultsPublished: false,          // results are published from the results page, once marks are in
       isActive:
         createExamDto.isActive !== undefined ? createExamDto.isActive : true,
     };
@@ -311,12 +332,11 @@ export class ExamsService {
       throw new NotFoundException('Exam not found');
     }
 
-    if (updateExamDto.startDate && updateExamDto.endDate) {
-      const startDate = new Date(updateExamDto.startDate);
-      const endDate = new Date(updateExamDto.endDate);
-      if (endDate < startDate) {
-        throw new BadRequestException('End date must be after start date');
-      }
+    {
+      const startDate = new Date(updateExamDto.startDate || (exam as any).startDate);
+      const endDate = new Date(updateExamDto.endDate || (exam as any).endDate);
+      checkExamDates(startDate, endDate);
+      checkPapers(updateExamDto.schedule, startDate, endDate);
     }
 
     const updateData: any = {};
@@ -331,13 +351,12 @@ export class ExamsService {
       updateData.startDate = new Date(updateExamDto.startDate);
     if (updateExamDto.endDate)
       updateData.endDate = new Date(updateExamDto.endDate);
-    if (updateExamDto.resultsPublished !== undefined)
-      updateData.resultsPublished = updateExamDto.resultsPublished;
+    // "results published" is changed only from the results page (it checks marks and who may publish)
     if (updateExamDto.isActive !== undefined)
       updateData.isActive = updateExamDto.isActive;
     if (updateExamDto.resultPublishDate)
       updateData.resultPublishDate = new Date(updateExamDto.resultPublishDate);
-    if (updateExamDto.status)
+    if (updateExamDto.status && ['draft', 'scheduled', 'ongoing', 'completed', 'cancelled'].includes(String(updateExamDto.status)))
       updateData.status = updateExamDto.status;
 
     if (updateExamDto.classes) {
@@ -420,6 +439,19 @@ export class ExamsService {
       throw new NotFoundException('Exam not found');
     }
 
+    // marks already entered for this exam: deleting it would leave report cards and analysis pointing at nothing
+    const code = currentSchoolCode();
+    if (code) {
+      const Result = await this.tenantDatabaseService.getTenantModel<any>(code, 'Result');
+      const withMarks = await Result.countDocuments({ exam: exam._id });
+      if (withMarks) {
+        throw new BadRequestException(
+          `Marks have been entered for ${withMarks} student${withMarks === 1 ? '' : 's'} in this exam${(exam as any).resultsPublished ? ' and the results are published' : ''}, so it cannot be deleted. ` +
+          `${(exam as any).resultsPublished ? 'Unpublish the results and ' : ''}remove the marks first if it was created by mistake.`,
+        );
+      }
+    }
+
     await (await this.examModelOf()).findByIdAndDelete(id).exec();
     return { message: 'Exam deleted successfully' };
   }
@@ -494,6 +526,8 @@ export class ExamsService {
     if (!exam) {
       throw new NotFoundException('Exam not found');
     }
+
+    checkPapers([scheduleDto], (exam as any).startDate, (exam as any).endDate);
 
     // Allow any valid MongoDB ObjectId for class (multi-tenant classes may be different)
     let classObjectId: Types.ObjectId | null = null;
@@ -572,6 +606,7 @@ export class ExamsService {
       throw new NotFoundException('Schedule item not found');
     }
 
+    checkPapers([scheduleDto], (exam as any).startDate, (exam as any).endDate);
     exam.schedule[scheduleIndex] = {
       ...exam.schedule[scheduleIndex],
       class: new Types.ObjectId(scheduleDto.class),

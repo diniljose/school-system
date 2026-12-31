@@ -1,3 +1,4 @@
+import { AttemptLimiter, clientIp } from '../../common/security/attempt-limiter';
 import {
   Controller,
   Post,
@@ -36,6 +37,11 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { UserRole } from '../../common/enums/roles.enum';
 
+// 10 wrong passwords per account per device, 30 per device, in 15 minutes
+const LOGIN_LIMIT = new AttemptLimiter(15 * 60_000, Number(process.env.LOGIN_MAX_FAILS) || 10, Number(process.env.LOGIN_MAX_FAILS_PER_IP) || 30);
+// public forms: 20 per device in 15 minutes
+const FORM_LIMIT = new AttemptLimiter(15 * 60_000, 0, Number(process.env.PUBLIC_FORM_LIMIT) || 20);
+
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
@@ -47,8 +53,17 @@ export class AuthController {
   @ApiOperation({ summary: 'User login' })
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Request() req: any) {
+    const ip = clientIp(req), account = String(loginDto?.email || '').trim().toLowerCase();
+    LOGIN_LIMIT.checkLogin(ip, account);
+    try {
+      const r = await this.authService.login(loginDto);
+      LOGIN_LIMIT.goodLogin(ip, account);
+      return r;
+    } catch (e: any) {
+      if (e?.status === 401) LOGIN_LIMIT.failedLogin(ip, account);
+      throw e;
+    }
   }
 
   @Post('register')
@@ -60,7 +75,8 @@ export class AuthController {
   })
   @ApiResponse({ status: 201, description: 'Registration successful' })
   @ApiResponse({ status: 400, description: 'Bad request' })
-  async register(@Body() registerDto: RegisterDto) {
+  async register(@Body() registerDto: RegisterDto, @Request() req: any) {
+    FORM_LIMIT.checkForm(clientIp(req), 'register');
     return this.authService.register(registerDto);
   }
 
@@ -75,7 +91,8 @@ export class AuthController {
   })
   @ApiResponse({ status: 201, description: 'School and admin created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request / email already registered' })
-  async registerSchool(@Body() registerSchoolDto: RegisterSchoolDto) {
+  async registerSchool(@Body() registerSchoolDto: RegisterSchoolDto, @Request() req: any) {
+    FORM_LIMIT.checkForm(clientIp(req), 'registerSchool');
     return this.authService.registerSchool(registerSchoolDto);
   }
 
@@ -90,7 +107,8 @@ export class AuthController {
   })
   @ApiResponse({ status: 201, description: 'Student registration submitted for approval' })
   @ApiResponse({ status: 400, description: 'Invalid school code or class ID' })
-  async registerStudent(@Body() registerStudentDto: RegisterStudentDto) {
+  async registerStudent(@Body() registerStudentDto: RegisterStudentDto, @Request() req: any) {
+    FORM_LIMIT.checkForm(clientIp(req), 'registerStudent');
     return this.authService.registerStudent(registerStudentDto);
   }
 
@@ -104,7 +122,8 @@ export class AuthController {
   })
   @ApiResponse({ status: 201, description: 'Teacher registration submitted for approval' })
   @ApiResponse({ status: 400, description: 'Invalid school code' })
-  async registerTeacher(@Body() registerTeacherDto: RegisterTeacherDto) {
+  async registerTeacher(@Body() registerTeacherDto: RegisterTeacherDto, @Request() req: any) {
+    FORM_LIMIT.checkForm(clientIp(req), 'registerTeacher');
     return this.authService.registerTeacher(registerTeacherDto);
   }
 
@@ -129,7 +148,8 @@ export class AuthController {
     status: 200,
     description: 'Reset email sent if account exists',
   })
-  async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
+  async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto, @Request() req: any) {
+    FORM_LIMIT.checkForm(clientIp(req), 'forgotPassword');
     return this.authService.forgotPassword(forgotPasswordDto);
   }
 
@@ -142,7 +162,8 @@ export class AuthController {
   })
   @ApiResponse({ status: 200, description: 'Password reset successful' })
   @ApiResponse({ status: 400, description: 'Invalid or expired token' })
-  async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
+  async resetPassword(@Body() resetPasswordDto: ResetPasswordDto, @Request() req: any) {
+    FORM_LIMIT.checkForm(clientIp(req), 'resetPassword');
     return this.authService.resetPassword(resetPasswordDto);
   }
 

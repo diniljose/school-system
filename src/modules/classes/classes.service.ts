@@ -355,8 +355,20 @@ export class ClassesService {
 
     if (studentCount > 0) {
       throw new BadRequestException(
-        `Cannot delete class with ${studentCount} enrolled students`,
+        `${classData.name} has ${studentCount} student${studentCount === 1 ? '' : 's'}. Move them to another class first.`,
       );
+    }
+    // past years: a class with registers, exams, marks or class places stays, so old reports still work
+    if (context?.schoolCode) {
+      const M = (n: string) => this.tenantDatabaseService.getTenantModel<any>(context.schoolCode as string, n);
+      const cid = new Types.ObjectId(id);
+      const [Enr, Att, Exam, Res] = await Promise.all(['Enrollment', 'Attendance', 'Exam', 'Result'].map(M));
+      const [enr, att, ex, res] = await Promise.all([
+        Enr.countDocuments({ class: cid }), Att.countDocuments({ class: cid }),
+        Exam.countDocuments({ $or: [{ classes: cid }, { class: cid }, { 'schedule.class': cid }] }), Res.countDocuments({ class: cid }),
+      ]);
+      const parts = [enr && 'class places', att && 'attendance', ex && 'exams', res && 'marks'].filter(Boolean);
+      if (parts.length) throw new BadRequestException(`${classData.name} already has ${parts.join(', ')}, so it is kept for reports. You can rename it instead.`);
     }
 
     await classModel.findByIdAndDelete(id);

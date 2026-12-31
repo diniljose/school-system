@@ -1,3 +1,4 @@
+import { friendlyValidationErrors } from './common/pipes/friendly-validation';
 import cluster from 'node:cluster';
 import * as os from 'node:os';
 import { tenantContextMiddleware } from './database/tenant-context';
@@ -30,6 +31,8 @@ async function bootstrap() {
   app.use(tenantContextMiddleware);
 
   // Security middleware
+  // behind a proxy (nginx, a load balancer) set TRUST_PROXY=1 so sign-in limits see each visitor's real address
+  if (process.env.TRUST_PROXY) (app as any).set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
   app.use(helmet());
   app.use(compression());
 
@@ -61,6 +64,8 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
       transform: true,
       transformOptions: { enableImplicitConversion: true },
+      // plain sentences ("First name is required.") instead of "firstName should not be empty"
+      exceptionFactory: friendlyValidationErrors,
     }),
   );
 

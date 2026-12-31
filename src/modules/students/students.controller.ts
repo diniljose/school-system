@@ -1,3 +1,4 @@
+import { friendlyValidationErrors } from '../../common/pipes/friendly-validation';
 import {
   Controller,
   Get,
@@ -9,6 +10,7 @@ import {
   Query,
   UseGuards,
   Req,
+  ParseArrayPipe,
 } from '@nestjs/common';
 import { Request } from 'express';
 import {
@@ -150,7 +152,7 @@ export class StudentsController {
   @ApiOperation({ summary: 'Bulk import students' })
   @ApiResponse({ status: 201, description: 'Students imported successfully' })
   async bulkImport(
-    @Body() students: CreateStudentDto[],
+    @Body(new ParseArrayPipe({ items: CreateStudentDto, whitelist: true, forbidNonWhitelisted: true, exceptionFactory: friendlyValidationErrors })) students: CreateStudentDto[],
     @CurrentUser('school') schoolId: string,
     @Req() req: Request,
   ) {

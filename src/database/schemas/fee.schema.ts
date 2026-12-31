@@ -128,6 +128,10 @@ export class Fee {
 
   @Prop()
   markedPaidAt: Date;
+
+  /** Added after its normal due date (student joined late, plan set up mid-period): it got a fresh due date that later plan edits keep */
+  @Prop()
+  addedLateDue?: Date;
 }
 
 export const FeeSchema = SchemaFactory.createForClass(Fee);

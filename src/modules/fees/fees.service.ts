@@ -1,3 +1,4 @@
+import { todayIn } from '../../common/utils/school-day';
 import { currentSchoolCode } from '../../database/tenant-context';
 import { StudentStatus } from '../../common/enums/student-status.enum';
 import { applyRulesToFee, rulesForBill, statusFor, AdjustmentRule } from './fee-adjustments.util';
@@ -1127,7 +1128,13 @@ export class FeesService {
    * after the highest receipt already issued that day.
    */
   private async generateReceiptNumber(schoolCode?: string): Promise<string> {
-    const dateStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
+    // the school's own date (a payment at 1 a.m. on 1 January in India is a 1 January receipt, not 31 December)
+    let tz: string | undefined;
+    try {
+      const School: any = (this as any).feeModel?.db?.models?.['School'];
+      if (School && schoolCode) tz = (await School.findOne({ code: new RegExp(`^${String(schoolCode).replace(/[^\w-]/g, '')}$`, 'i') }).select('settings.timezone').lean())?.settings?.timezone;
+    } catch { /* fall back to the default zone */ }
+    const dateStr = todayIn(tz).toISOString().slice(0, 10).replace(/-/g, '');
     const Model: any = schoolCode
       ? await this.tenantDatabaseService.getTenantModel<FeeDocument>(schoolCode, 'Fee')
       : (await this.feeModelOf());
@@ -1408,7 +1415,8 @@ export class FeesService {
         });
       }
       const due = new Date(bill.dueDate);
-      bill.dueDate = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), dueDay, 12));
+      // a bill added late keeps the fresh due date it was given
+      if (!bill.addedLateDue) bill.dueDate = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), dueDay, 12));
       bill.feeComponents = [...base, ...(bill.feeComponents || []).filter((c: any) => c.adjustmentId)];
       // only rules already on this bill or regular ones; unused "next bill only" rules stay for the next new bill
       const studentRules = (rulesOf.get(String(bill.student)) || []).filter((r: any) => r.repeat !== 'once' || String(r.usedOnFee) === String(bill._id));
@@ -1534,6 +1542,13 @@ export class FeesService {
         ? new Date((dto as any).dueDate)
         : this.calculateDueDate(dto.periodType, periodNumber, dto.year, structure.dueDays[0] || 10);
 
+      // A bill made after its normal due date (a student who joined late, a plan set up mid-period, earlier periods
+      // charged on purpose) is not late the moment it appears: it is due 7 days from today.
+      const startToday = new Date(); startToday.setUTCHours(0, 0, 0, 0);
+      const lateAdded = dueDate < startToday;
+      const freshDue = new Date(Date.UTC(startToday.getUTCFullYear(), startToday.getUTCMonth(), startToday.getUTCDate() + 7, 12));
+      const billDue = lateAdded ? freshDue : dueDate;
+
       for (const student of students) {
         try {
           // Check if fee already exists for this period
@@ -1567,7 +1582,7 @@ export class FeesService {
             feeComponents.push({
               name: component.name,
               amount: pricing.amount,
-              dueDate,
+              dueDate: billDue,
               discount: 0,
               discountReason: '',
               fine: 0,
@@ -1617,8 +1632,9 @@ export class FeesService {
             netAmount,
             paidAmount: 0,
             balanceAmount: netAmount,
-            status: dueDate < new Date() ? FeeStatus.OVERDUE : FeeStatus.PENDING,
-            dueDate,
+            status: billDue < new Date() ? FeeStatus.OVERDUE : FeeStatus.PENDING,
+            dueDate: billDue,
+            ...(lateAdded ? { addedLateDue: billDue } : {}),
             remarks: dto.remarks || '',
             isCustom: false,
           });

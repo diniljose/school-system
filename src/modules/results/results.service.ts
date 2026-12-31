@@ -1,3 +1,4 @@
+import { schoolDay, todayIn } from '../../common/utils/school-day';
 import { currentSchoolCode } from '../../database/tenant-context';
 import {
   Injectable,
@@ -971,6 +972,16 @@ export class ResultsService {
   /**
    * Get exams that are ready for result entry (completed or with past schedule dates)
    */
+  /** the school's time zone (School lives in the main database) */
+  private async schoolTz(context?: TenantContext): Promise<string | undefined> {
+    try {
+      const code = (context as any)?.schoolCode || currentSchoolCode();
+      const School: any = (this as any).resultModel?.db?.models?.['School'] || (this as any).examModel?.db?.models?.['School'];
+      if (!code || !School) return undefined;
+      return (await School.findOne({ code: new RegExp(`^${String(code).replace(/[^\w-]/g, '')}$`, 'i') }).select('settings.timezone').lean())?.settings?.timezone;
+    } catch { return undefined; }
+  }
+
   async getExamsForResultEntry(
     schoolId: string,
     academicYearId?: string,
@@ -989,6 +1000,7 @@ export class ResultsService {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const schoolToday = todayIn(await this.schoolTz(context));
     const exams = await (await this.examModelOf())
       .find(filter)
       .populate('academicYear', 'name')
@@ -998,10 +1010,10 @@ export class ResultsService {
     // Filter exams that have at least one schedule item with a past date or status is completed
     const examsForEntry = exams
       .map((exam) => {
+        // papers held today or earlier (by the school's own date) can get marks: teachers enter them on exam day
         const completedSchedules = exam.schedule?.filter((s) => {
-          const scheduleDate = new Date(s.date);
-          scheduleDate.setHours(0, 0, 0, 0);
-          return scheduleDate < today || s.status === 'completed';
+          const paperDay = schoolDay(s.date as any);
+          return (paperDay && +paperDay <= +schoolToday) || s.status === 'completed';
         }) || [];
 
         // Group schedules by class and section
@@ -1396,6 +1408,11 @@ export class ResultsService {
           error: error.message,
         });
       }
+    }
+
+    // nothing could be saved: say why instead of answering "success"
+    if (!results.length && errors.length) {
+      throw new BadRequestException(errors[0].error || 'No marks could be saved');
     }
 
     return {

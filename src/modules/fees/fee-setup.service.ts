@@ -1,3 +1,4 @@
+import { schoolEvents, STUDENT_PLACED, StudentPlacedEvent } from '../../common/utils/school-events';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { TenantDatabaseService } from '../../database/tenant-database.service';
@@ -32,7 +33,18 @@ export class FeeSetupService {
   constructor(
     private readonly tenantDb: TenantDatabaseService,
     private readonly fees: FeesService,
-  ) {}
+  ) {
+    // a student joined or moved class: add their bill now (several in a row are handled together)
+    const waiting = new Map<string, NodeJS.Timeout>();
+    schoolEvents.on(STUDENT_PLACED, (e: StudentPlacedEvent) => {
+      if (!e?.schoolCode || String(process.env.FEE_AUTO_BILLING || '').toLowerCase() === 'off') return;
+      clearTimeout(waiting.get(e.schoolCode) as any);
+      waiting.set(e.schoolCode, setTimeout(() => {
+        waiting.delete(e.schoolCode);
+        this.autoBillSchool(e.schoolCode).catch(err => this.logger.warn(`[${e.schoolCode}] billing new students failed: ${err?.message}`));
+      }, 1500));
+    });
+  }
 
   // ───────────────────────── helpers ─────────────────────────
   static currentPeriod(cycle: BillingCycle | string, now = new Date()): number {

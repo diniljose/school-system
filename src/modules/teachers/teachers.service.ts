@@ -439,6 +439,16 @@ export class TeachersService {
       throw new NotFoundException('Teacher not found');
     }
     if (roles && context?.schoolCode) await this.access.syncUserRoles(context.schoolCode, teacher, roles);
+    // keep the teacher's sign-in record in step: the Users list and the app show the same name and phone
+    if (context?.schoolCode) {
+      const sync: any = {};
+      for (const k of ['firstName', 'lastName', 'phone'] as const) if ((updateTeacherDto as any)[k] !== undefined) sync[k] = (updateTeacherDto as any)[k];
+      if (Object.keys(sync).length) {
+        const User = await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, 'User');
+        const or: any[] = [{ profile: teacher._id }]; if ((teacher as any).user) or.push({ _id: (teacher as any).user });
+        await User.updateMany({ $or: or }, { $set: sync }).catch(() => undefined);
+      }
+    }
 
     return teacher;
   }
@@ -452,6 +462,27 @@ export class TeachersService {
     const query: any = { _id: id };
     if (!context?.isTenantUser) {
       query.school = schoolId;
+    }
+
+    // A teacher added by mistake (no classes, subjects, timetable, registers or history) is removed completely
+    // with their app login. Anyone who has worked in the school is kept and switched off instead.
+    if (context?.schoolCode && Types.ObjectId.isValid(id)) {
+      const M = (n: string) => this.tenantDatabaseService.getTenantModel<any>(context.schoolCode as string, n);
+      const tid = new Types.ObjectId(id);
+      const [T, CTA, TH, TT, Cls, User, Att] = await Promise.all(['Teacher', 'ClassTeacherAssignment', 'TeachingHistory', 'Timetable', 'Class', 'User', 'Attendance'].map(M));
+      const t: any = await T.findById(tid).lean();
+      if (!t) throw new NotFoundException('Teacher not found');
+      const login: any = await User.findOne(t.user ? { $or: [{ _id: t.user }, { profile: tid }] } : { profile: tid }).select('_id').lean();
+      const [cta, th, tt, cls, att] = await Promise.all([
+        CTA.countDocuments({ teacher: tid }), TH.countDocuments({ teacher: tid }), TT.countDocuments({ 'schedule.teacher': tid }),
+        Cls.countDocuments({ $or: [{ classTeacher: tid }, { 'sections.classTeacher': tid }, { teachers: tid }] }),
+        login ? Att.countDocuments({ $or: [{ markedBy: login._id }, { lastChangedBy: login._id }] }) : Promise.resolve(0),
+      ]);
+      if (cta + th + tt + cls + att === 0 && !(t.subjects || []).length) {
+        await User.deleteMany(t.user ? { $or: [{ _id: t.user }, { profile: tid }] } : { profile: tid });
+        await T.deleteOne({ _id: tid });
+        return { ...t, deleted: true, message: `${t.firstName} ${t.lastName || ''} was removed.` } as any;
+      }
     }
 
     const teacher = await teacherModel.findOneAndUpdate(

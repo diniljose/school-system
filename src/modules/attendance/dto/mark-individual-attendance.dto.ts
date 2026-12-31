@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsOptional,
   IsMongoId,
+  IsBoolean,
 } from 'class-validator';
 import { AttendanceStatus } from '../../../common/enums/student-status.enum';
 
@@ -66,4 +67,9 @@ export class MarkIndividualAttendanceDto {
   @IsOptional()
   @IsString()
   period?: string;
+
+  @ApiPropertyOptional({ description: 'The teacher confirms the school was open on a weekly off day or holiday' })
+  @IsOptional()
+  @IsBoolean()
+  schoolWasOpen?: boolean;
 }
