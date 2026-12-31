@@ -15,8 +15,9 @@ const esm = new Function('s', 'return import(s)') as (s: string) => Promise<any>
 const MAX_PAGES = 5;
 const PAGE_TIMEOUT_MS = 60_000;
 // the helper process is stopped when idle (by the server); workers inside it are also recycled
+const READERS = Math.max(1, Math.min(3, Number(process.env.OCR_READERS) || (require('os').cpus().length >= 8 ? 3 : require('os').cpus().length >= 4 ? 2 : 1)));
 const RECYCLE_AFTER = 40;           // fresh workers now and then keep memory steady
-const IDLE_STOP_MS = Number(process.env.OCR_IDLE_STOP_MS) || 2 * 60_000;    // readers use ~400 MB; stop them when nobody has uploaded for a while
+const IDLE_STOP_MS = Number(process.env.OCR_IDLE_STOP_MS) || 5 * 60_000;    // readers use ~400 MB; stop them when nobody has uploaded for a while
 const BLOCK_PSM = '6';              // one block of text: best for photos of a page
 const LAYOUT_PSM = '3';             // full page layout: used for very grainy pictures
 const SPARSE_PSM = '11';            // scattered words: the second look at skipped parts
@@ -51,10 +52,11 @@ export function doubtfulWords(text: string): string[] {
 export class OcrEngine {
   private readonly log = new Logger('TextExtract');
   private pdfjs: any = null;
-  private eng: Promise<any> | null = null;
+  private engs: (Promise<any> | null)[] = [];
+  private slots: number[] = Array.from({ length: READERS }, (_, i) => READERS - 1 - i);
+  private waiting: ((slot: number) => void)[] = [];
   private osd: Promise<any> | null = null;
   private jobs = 0;
-  private chain: Promise<any> = Promise.resolve();
   private busy = 0;
   private idleTimer: any = null;
 
@@ -90,17 +92,23 @@ export class OcrEngine {
 
   private cacheDir() { return path.join(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'), '.ocr-cache'); }
 
-  private engWorker() {
-    if (!this.eng) {
+  /** reader number `slot` (several pages are read at the same time on computers with more cores) */
+  private engWorker(slot = 0) {
+    if (!this.engs[slot]) {
       const { createWorker } = this.need('tesseract.js');
       const langPath = this.dataDir('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz');
-      this.eng = (async () => {
+      this.engs[slot] = (async () => {
         const w = await createWorker('eng', 1, { langPath, gzip: true, cachePath: this.cacheDir() });
         await w.setParameters({ user_defined_dpi: '300', tessedit_pageseg_mode: BLOCK_PSM });
         return w;
-      })().catch(e => { this.eng = null; throw e; });
+      })().catch(e => { this.engs[slot] = null; throw e; });
     }
-    return this.eng;
+    return this.engs[slot]!;
+  }
+  /** get the reader and direction checker ready before the first upload arrives */
+  async warm() {
+    await Promise.all([this.engWorker(0), this.osdWorker()]);
+    this.idleLater();
   }
   /** a second, small worker that only works out which way up the page is */
   private osdWorker() {
@@ -113,65 +121,83 @@ export class OcrEngine {
     return this.osd;
   }
   private async stopWorkers() {
-    const ws = [this.eng, this.osd]; this.eng = null; this.osd = null;
+    const ws = [...this.engs, this.osd]; this.engs = []; this.osd = null;
     for (const w of ws) if (w) { try { await (await w).terminate(); } catch { /* already gone */ } }
   }
+  private async stopReader(slot: number) {
+    const w = this.engs[slot]; this.engs[slot] = null;
+    if (w) { try { await (await w).terminate(); } catch { /* already gone */ } }
+  }
+  /** a free reader number, or wait for one */
+  private acquire(): Promise<number> {
+    const free = this.slots.pop();
+    return free !== undefined ? Promise.resolve(free) : new Promise(res => this.waiting.push(res));
+  }
+  private release(slot: number) { const w = this.waiting.shift(); if (w) w(slot); else this.slots.push(slot); }
 
-  /** run one job at a time, with a time limit; a stuck worker is replaced */
-  private queue<T>(job: () => Promise<T>): Promise<T> {
-    const run = async () => {
-      let timer: any;
-      this.busy++;
-      try {
-        return await Promise.race([
-          job(),
-          new Promise<T>((_, rej) => { timer = setTimeout(() => rej(new BadRequestException('Reading this page took too long. Try a clearer photo or fewer pages.')), PAGE_TIMEOUT_MS); }),
-        ]);
-      } catch (e) {
-        await this.stopWorkers();
-        throw e;
-      } finally {
-        clearTimeout(timer);
-        this.busy--;
-        if (++this.jobs % RECYCLE_AFTER === 0) await this.stopWorkers();
-        this.idleLater();
-      }
-    };
-    const p = this.chain.then(run, run);
-    this.chain = p.catch(() => undefined);
-    return p;
+  /** run a page on a free reader (up to READERS at once), with a time limit; a stuck reader is replaced */
+  private async queue<T>(job: (slot: number) => Promise<T>): Promise<T> {
+    clearTimeout(this.idleTimer);
+    const slot = await this.acquire();
+    let timer: any;
+    this.busy++;
+    try {
+      return await Promise.race([
+        job(slot),
+        new Promise<T>((_, rej) => { timer = setTimeout(() => rej(new BadRequestException('Reading this page took too long. Try a clearer photo or fewer pages.')), PAGE_TIMEOUT_MS); }),
+      ]);
+    } catch (e) {
+      await this.stopReader(slot);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      this.busy--;
+      if (++this.jobs % RECYCLE_AFTER === 0 && !this.busy) await this.stopWorkers();
+      this.release(slot);
+      if (!this.busy) this.idleLater();
+    }
   }
 
   /** read one page picture (already grey) */
-  private readPicture(src: Gray): Promise<{ text: string; confidence: number; turned?: number; sharpened?: boolean }> {
-    return this.queue(async () => {
-      let { g, W, H, info } = preparePage(src);
+  private readPicture(src: Gray): Promise<{ text: string; confidence: number; turned?: number; sharpened?: boolean; ms?: Record<string, number> }> {
+    return this.queue(async (slot) => {
+      const ms: Record<string, number> = {}; let t0 = Date.now();
+      const lap = (k: string) => { const n = Date.now(); ms[k] = (ms[k] || 0) + n - t0; t0 = n; };
+      let { g, W, H, info } = preparePage(src); lap('clean');
       let turned: number | undefined;
-      // which way up is it? (full size reads this best; very big pages are shrunk a little)
-      try {
-        const lh = (info.letterH || 20) * (info.scale || 1);
-        const f = W * H > 6e6 ? Math.max(1, Math.min(Math.floor(lh / 16), Math.ceil(Math.sqrt(W * H / 6e6)))) : 1;
-        const s = shrinkBy({ g, W, H }, f);
-        const r = await (await this.osdWorker()).detect(toPgm(s.g, s.W, s.H));
-        const deg = Number(r?.data?.orientation_degrees) || 0, conf = Number(r?.data?.orientation_confidence) || 0;
-        if (deg && conf >= 2) { ({ g, W, H } = turn({ g, W, H }, deg)); turned = deg; }
-      } catch (e: any) {
-        if (e instanceof ServiceUnavailableException) throw e;
-        this.log.warn(`page direction check skipped: ${e?.message || e}`);   // reading still goes on
-      }
+      // which way up is it? checked while the page is being read (full size reads this best; very big pages shrunk a little)
+      const lh = (info.letterH || 20) * (info.scale || 1);
+      const f = W * H > 6e6 ? Math.max(1, Math.min(Math.floor(lh / 16), Math.ceil(Math.sqrt(W * H / 6e6)))) : 1;
+      const small = shrinkBy({ g, W, H }, f);
+      const direction = (async () => {
+        try {
+          const r = await (await this.osdWorker()).detect(toPgm(small.g, small.W, small.H));
+          return { deg: Number(r?.data?.orientation_degrees) || 0, conf: Number(r?.data?.orientation_confidence) || 0 };
+        } catch (e: any) {
+          if (e instanceof ServiceUnavailableException) throw e;
+          this.log.warn(`page direction check skipped: ${e?.message || e}`);   // reading still goes on
+          return { deg: 0, conf: 0 };
+        }
+      })();
 
-      const eng = await this.engWorker();
+      const eng = await this.engWorker(slot); lap('startReader');
       const psm = (info.grain || 0) > 25 ? LAYOUT_PSM : BLOCK_PSM;
       const read = async (img: Uint8Array, mode = psm) => {
         if (mode !== BLOCK_PSM) await eng.setParameters({ tessedit_pageseg_mode: mode });
         try { return (await eng.recognize(toPgm(img, W, H), {}, { text: true, blocks: true })).data; }
         finally { if (mode !== BLOCK_PSM) await eng.setParameters({ tessedit_pageseg_mode: BLOCK_PSM }); }
       };
-      let best = await read(g), sharpened = false;
+      let best = await read(g), sharpened = false; lap('read');
+      const dir = await direction; lap('direction');
+      if (dir.deg && dir.conf >= 2) {          // sideways or upside down: turn it and read again
+        ({ g, W, H } = turn({ g, W, H }, dir.deg)); turned = dir.deg;
+        best = await read(g); lap('readTurned');
+      }
       // blurry: try again with sharper letter edges, keep the surer reading
       if (best.confidence < 80 && best.confidence >= 25 && String(best.text || '').trim()) {
         const again = await read(sharpen(g, W, H, 3));
         if (again.confidence > best.confidence) { best = again; sharpened = true; }
+        lap('readSharper');
       }
       // parts left unread (a table, a label): blank out what was read and look at the rest
       const words = (String(best.text || '').match(/[A-Za-z]{3,}/g) || []).length;
@@ -187,7 +213,8 @@ export class OcrEngine {
           best = { ...best, blocks: [...(best.blocks || []), ...(more.blocks || [])] };
         }
       }
-      return { text: this.keepRealLines(best), confidence: Math.round(best.confidence || 0), turned, sharpened };
+      lap('leftovers');
+      return { text: this.keepRealLines(best), confidence: Math.round(best.confidence || 0), turned, sharpened, ms };
     });
   }
 
@@ -237,8 +264,16 @@ export class OcrEngine {
 
   /** text of up to 5 pages from PDFs and pictures */
   async fromFiles(files: { buffer: Buffer; mime: string }[], maxPages = MAX_PAGES): Promise<Extracted> {
-    const parts: string[] = [], details: PageRead[] = [];
-    const readByOcr: string[] = [];
+    // every page gets a place in this list straight away; pictures are read at the same time (one per free reader)
+    const work: Promise<{ text: string; detail: PageRead; ocr: boolean }>[] = [];
+    const picture = (gray: Gray, page: number) => {
+      const p = this.readPicture(gray).then(r => ({
+        text: r.text, ocr: true,
+        detail: { page, source: 'picture' as const, confidence: r.confidence, turned: r.turned, sharpened: r.sharpened, hard: !r.text || r.confidence < 70, ms: r.ms },
+      }));
+      p.catch(() => undefined);              // a later file failing must not leave this one unhandled
+      work.push(p);
+    };
     let pages = 0, readPages = 0, typed = 0, scanned = 0;
     for (const f of files) {
       if (readPages >= maxPages) break;
@@ -256,7 +291,7 @@ export class OcrEngine {
             const page = await doc.getPage(n);
             const words = (await page.getTextContent()).items.map((i: any) => i.str + (i.hasEOL ? '\n' : ' ')).join('').trim();
             readPages++;
-            if (words.replace(/\s/g, '').length >= 40) { parts.push(words); typed++; details.push({ page: readPages, source: 'text' }); }
+            if (words.replace(/\s/g, '').length >= 40) { typed++; work.push(Promise.resolve({ text: words, ocr: false, detail: { page: readPages, source: 'text' as const } })); }
             else {
               // scanned page: draw it as a picture (about 300 dpi for an A4 page) and read it
               const base = page.getViewport({ scale: 1 });
@@ -267,9 +302,7 @@ export class OcrEngine {
               await page.render({ canvasContext: cc.context, viewport: vp }).promise;
               const gray = fromRgba(cc.context.getImageData(0, 0, cc.canvas.width, cc.canvas.height).data, cc.canvas.width, cc.canvas.height);
               doc.canvasFactory.destroy(cc);
-              const r = await this.readPicture(gray);
-              parts.push(r.text); readByOcr.push(r.text); scanned++;
-              details.push({ page: readPages, source: 'picture', confidence: r.confidence, turned: r.turned, sharpened: r.sharpened, hard: !r.text || r.confidence < 70 });
+              picture(gray, readPages); scanned++;
             }
             page.cleanup();
           }
@@ -282,11 +315,11 @@ export class OcrEngine {
           if (e?.code === 'MODULE_NOT_FOUND') this.need('@napi-rs/canvas');
           throw new BadRequestException('This picture could not be opened. Use a PNG, JPG or WEBP photo.');
         }
-        const r = await this.readPicture(gray);
-        parts.push(r.text); readByOcr.push(r.text);
-        details.push({ page: readPages, source: 'picture', confidence: r.confidence, turned: r.turned, sharpened: r.sharpened, hard: !r.text || r.confidence < 70 });
+        picture(gray, readPages);
       }
     }
+    const done = await Promise.all(work);
+    const parts = done.map(d => d.text), details = done.map(d => d.detail), readByOcr = done.filter(d => d.ocr).map(d => d.text);
     // a page number alone on the first or last line of a page is not lesson text
     const noPageNo = (t: string) => { const l = t.trim().split('\n'); while (l.length && /^(page\s*)?\d{1,4}$/i.test(l[0].trim())) l.shift(); while (l.length && /^(page\s*)?\d{1,4}$/i.test(l[l.length - 1].trim())) l.pop(); return l.join('\n'); };
     const text = this.tidy(parts.map(noPageNo).filter(Boolean).join('\n\n'));

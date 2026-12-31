@@ -131,6 +131,9 @@ export class TestsController {
    * Draft questions from a lesson PDF or photos of pages (up to 5 pages), read on this server with no internet.
    * The files are not kept; only the words and the drafts come back.
    */
+  @Post('suggest/warm') @RequirePermissions('test:create', 'test:manage')
+  warmReader() { this.extract.warm(); return { ok: true }; }
+
   @Post('suggest/file') @RequirePermissions('test:create', 'test:manage')
   @UseInterceptors(FilesInterceptor('files', 5, { storage: memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 5 } }))
   async fromFile(@UploadedFiles() files: any[], @Body() body: any) {

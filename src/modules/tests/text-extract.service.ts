@@ -14,9 +14,9 @@ import * as path from 'path';
  */
 const MAX_PAGES = 5;
 const PAGE_TIMEOUT_MS = 60_000;
-const IDLE_STOP_MS = Number(process.env.OCR_IDLE_STOP_MS) || 2 * 60_000;
+const IDLE_STOP_MS = Number(process.env.OCR_IDLE_STOP_MS) || 5 * 60_000;     // stays ready for 5 minutes after the last upload
 
-export interface PageRead { page: number; source: 'text' | 'picture'; confidence?: number; turned?: number; sharpened?: boolean; hard?: boolean }
+export interface PageRead { page: number; source: 'text' | 'picture'; confidence?: number; turned?: number; sharpened?: boolean; hard?: boolean; ms?: Record<string, number> }
 export interface Extracted { text: string; pages: number; readPages: number; method: 'text' | 'ocr' | 'mixed' | 'none'; note?: string; details?: PageRead[]; unsure?: string[] }
 
 interface Pending { resolve: (r: Extracted) => void; reject: (e: any) => void; timer: any }
@@ -77,6 +77,15 @@ export class TextExtractService implements OnModuleDestroy {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => { if (!this.pending.size) this.stop(); }, IDLE_STOP_MS);
     this.idleTimer.unref?.();
+  }
+
+  /** start the helper and its readers now (a teacher opened "Upload pages"), so the first upload does not wait */
+  warm() {
+    try {
+      clearTimeout(this.idleTimer);
+      this.start().send({ type: 'warm' });
+      this.idleLater();
+    } catch (e: any) { this.log.warn(`reading helper warm-up: ${e?.message || e}`); }
   }
 
   /** text of up to 5 pages from PDFs and pictures */

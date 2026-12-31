@@ -19,6 +19,12 @@ process.on('message', async (msg: any) => {
   }
 });
 
+process.on('unhandledRejection', (e: any) => { console.error('reading helper:', e?.message || e); });
+
+process.on('message', async (msg: any) => {
+  if (msg?.type === 'warm') { try { await engine.warm(); } catch (e: any) { console.error('reading helper warm-up:', e?.message || e); } }
+});
+
 const bye = async () => { try { await engine.close(); } finally { process.exit(0); } };
 process.on('SIGTERM', bye);
 process.on('disconnect', bye);           // the server went away: stop too

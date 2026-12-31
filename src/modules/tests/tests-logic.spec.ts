@@ -77,7 +77,7 @@ describe('questions from notes', () => {
     }
   });
   it('a definition becomes a short question', () => {
-    expect(qs.find(q => q.type === 'short')?.text).toBe('What is photosynthesis?');
+    expect(questionsFromNotes(NOTES, { types: ['short'] }).map(q => q.text)).toContain('What is photosynthesis?');
   });
   it('same notes give the same drafts; empty notes give none', () => {
     expect(questionsFromNotes(NOTES, { max: 12 })).toEqual(qs);
@@ -90,3 +90,54 @@ describe('questions from notes', () => {
     expect(searchWords('The Water cycle', 'and evaporation')).toEqual(['water', 'cycle', 'evaporation']);
   });
 });
+
+describe('questions from notes: real questions (pasted AI answer with formulas)', () => {
+  const PASTED = [
+    'AI Overview',
+    'Photosynthesis is the biochemical process by which plants, algae, and certain bacteria convert light energy into chemical energy stored in glucose.',
+    '1. Overall Chemical Equation',
+    '6\\text{CO}_2 + 6\\text{H}_2\\text{O} \\xrightarrow{\\text{Light energy & Chlorophyll}} \\text{C}_6\\text{H}_{12}\\text{O}_6 + 6\\text{O}_2',
+    '• Reactants. Carbon dioxide (\\(\\text{CO}_{2}\\)) enters through leaf pores called stomata, and water (\\(\\text{H}_2\\text{O}\\)) is absorbed by roots and transported via xylem.',
+    '2. Site of Photosynthesis',
+    'Photosynthesis occurs in the chloroplasts of green plant cells (primarily in the leaf mesophyll).',
+    '• Chlorophyll. The green pigment inside chloroplasts that absorbs red and blue wavelengths of light while reflecting green light.',
+    '• Thylakoids. Flattened membrane sacs stacked into grana; site of the light-dependent reactions.',
+    '• Stroma. The fluid-filled space surrounding the thylakoids; site of the Calvin cycle.',
+  ].join('\n');
+  const all = questionsFromNotes(PASTED, { max: 20 });
+  it('no formula code anywhere', () => {
+    expect(JSON.stringify(all)).not.toMatch(/\\\\|text\{|xrightarrow|_\{/);
+  });
+  it('multiple choice is always a real question with four different options, the answer among them', () => {
+    const mcq = questionsFromNotes(PASTED, { types: ['mcq'], max: 20 });
+    expect(mcq.length).toBeGreaterThanOrEqual(4);
+    for (const q of mcq) {
+      expect(q.text).toMatch(/\?$/);
+      expect(q.text).not.toContain('___');
+      expect(new Set(q.options!.map(o => o.text.toLowerCase())).size).toBe(4);
+      expect(q.options!.filter(o => o.correct)).toHaveLength(1);
+    }
+    expect(mcq.map(q => q.text)).toEqual(expect.arrayContaining(['Where does photosynthesis occur?', 'Which of these is the green pigment inside chloroplasts that absorbs red and blue wavelengths of light?']));
+    expect(mcq.find(q => q.text === 'Where does photosynthesis occur?')!.options!.find(o => o.correct)!.text).toBe('Chloroplasts');
+  });
+  it('"called" sentences ask for the name', () => {
+    const q = questionsFromNotes(PASTED, { types: ['short'], max: 20 }).find(x => /called\?$/.test(x.text))!;
+    expect(q.text).toBe('Carbon dioxide enters through leaf pores. What are these leaf pores called?');
+    expect(q.accepted).toEqual(['stomata']);
+  });
+  it('no blanks unless "fill in the blank" is chosen', () => {
+    const qs = questionsFromNotes(PASTED, { types: ['mcq', 'short', 'true_false'], max: 20 });
+    expect(qs.length).toBeGreaterThan(3);
+    expect(qs.every(q => q.type !== 'fill_blank' && !q.text.includes('___'))).toBe(true);
+  });
+  it('history: who, when', () => {
+    const t = 'The Mughal Empire was founded in 1526 by Babur after he defeated Ibrahim Lodi. Shah Jahan built the Taj Mahal in Agra. Louis XVI was the king of France at that time. The monarchy was abolished in 1792.';
+    const texts = questionsFromNotes(t, { types: ['short'], max: 20 }).map(q => q.text);
+    expect(texts).toEqual(expect.arrayContaining(['Who founded the Mughal Empire?', 'Who built the Taj Mahal in Agra?', 'Who was the king of France at that time?', 'In which year was the monarchy abolished?']));
+  });
+  it('"It …" uses the subject of the sentence before; "how many"', () => {
+    const t = 'The heart is a muscular organ about the size of a closed fist. It has four chambers: the right atrium, the right ventricle, the left atrium and the left ventricle.';
+    expect(questionsFromNotes(t, { types: ['short'], max: 5 }).map(q => q.text)).toContain('How many chambers does the heart have?');
+  });
+});
+

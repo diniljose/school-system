@@ -175,8 +175,8 @@ export class TestAttemptsService {
   /** Save answers as the student goes (only changed ones are sent). */
   async saveAnswers(code: string, user: any, attemptId: string, dto: any) {
     const { a } = await this.ownAttempt(code, user, attemptId);
-    if (a.status !== 'in_progress') throw new BadRequestException('This test has been handed in.');
-    if (a.deadline && Date.now() > +new Date(a.deadline) + GRACE_MS) { await this.finish(code, attemptId, true); throw new BadRequestException('Time is up. Your answers were handed in.'); }
+    if (a.status !== 'in_progress') throw new BadRequestException('This test has already been submitted.');
+    if (a.deadline && Date.now() > +new Date(a.deadline) + GRACE_MS) { await this.finish(code, attemptId, true); throw new BadRequestException('Time is up. Your answers were submitted.'); }
     const valid = new Set(a.order || []);
     const list: any[] = (Array.isArray(dto?.answers) ? dto.answers : []).slice(0, 400);
     const next = new Map((a.answers || []).map((x: any) => [x.item, x]));
@@ -212,7 +212,7 @@ export class TestAttemptsService {
     return this.myResult(code, user, attemptId);
   }
 
-  /** Hand in and mark everything that can be marked automatically. Safe to call twice. */
+  /** Submit and mark everything that can be marked automatically. Safe to call twice. */
   async finish(code: string, attemptId: string, auto: boolean) {
     const [Attempt, Paper] = await Promise.all([this.m(code, 'TestAttempt'), this.m(code, 'TestPaper')]);
     const a: any = await Attempt.findById(attemptId).lean();
@@ -274,7 +274,7 @@ export class TestAttemptsService {
     if (!paper) throw new NotFoundException('Paper not found');
     assertPaperAccess(user, paper, 'view');
     const [Student, Attempt] = await Promise.all([this.m(code, 'Student'), this.m(code, 'TestAttempt')]);
-    // hand in anything whose time ran out
+    // submit anything whose time ran out
     const expired: any[] = await Attempt.find({ paper: paper._id, status: 'in_progress', deadline: { $lt: new Date(Date.now() - GRACE_MS) } }).select('_id').lean();
     for (const e of expired) await this.finish(code, String(e._id), true);
     const students: any[] = await Student.find({ currentClass: paper.class, ...(paper.sections?.length ? { currentSection: { $in: paper.sections } } : {}), status: { $nin: ['inactive', 'transferred', 'graduated', 'withdrawn'] } })
@@ -380,7 +380,7 @@ export class TestAttemptsService {
     if (attempts.some(x => x.pending > 0)) throw new BadRequestException('Some written answers still need marking.');
     const latest = new Map<string, any>();
     for (const x of attempts) if (x.status !== 'in_progress' && !latest.has(String(x.student))) latest.set(String(x.student), x);
-    if (!latest.size) throw new BadRequestException('No student has handed in this test yet.');
+    if (!latest.size) throw new BadRequestException('No student has submitted this test yet.');
     const total = totalMarks(paper); const outOf = paper.maxMarks || total;
     const studs: any[] = await Student.find({ _id: { $in: [...latest.keys()].map(i => new Types.ObjectId(i)) } }).select('currentSection').lean();
     const bySection = new Map<string, any[]>();

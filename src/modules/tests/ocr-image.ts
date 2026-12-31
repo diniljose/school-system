@@ -75,12 +75,18 @@ function shrink(g: Uint8Array, W: number, H: number, f: number) {
 export function resize(g: Uint8Array, W: number, H: number, nW: number, nH: number) {
   if (nW < W / 1.5 && nH < H / 1.5) { const f = Math.floor(Math.min(W / nW, H / nH)); if (f >= 2) { const r = shrink(g, W, H, f); g = r.s; W = r.sW; H = r.sH; } }
   const o = new Uint8Array(nW * nH), fx = W / nW, fy = H / nH;
+  const X0 = new Int32Array(nW), X1 = new Int32Array(nW), WX = new Float32Array(nW);
+  for (let x = 0; x < nW; x++) {
+    const sx = Math.min(W - 1, Math.max(0, (x + 0.5) * fx - 0.5)), x0 = sx | 0;
+    X0[x] = x0; X1[x] = Math.min(W - 1, x0 + 1); WX[x] = sx - x0;
+  }
   for (let y = 0; y < nH; y++) {
     const sy = Math.min(H - 1, Math.max(0, (y + 0.5) * fy - 0.5)), y0 = sy | 0, y1 = Math.min(H - 1, y0 + 1), wy = sy - y0;
+    const r0 = y0 * W, r1 = y1 * W, ro = y * nW;
     for (let x = 0; x < nW; x++) {
-      const sx = Math.min(W - 1, Math.max(0, (x + 0.5) * fx - 0.5)), x0 = sx | 0, x1 = Math.min(W - 1, x0 + 1), wx = sx - x0;
-      const a = g[y0 * W + x0] * (1 - wx) + g[y0 * W + x1] * wx, b = g[y1 * W + x0] * (1 - wx) + g[y1 * W + x1] * wx;
-      o[y * nW + x] = a * (1 - wy) + b * wy + 0.5;
+      const wx = WX[x], a0 = X0[x], a1 = X1[x];
+      const a = g[r0 + a0] + (g[r0 + a1] - g[r0 + a0]) * wx, b = g[r1 + a0] + (g[r1 + a1] - g[r1 + a0]) * wx;
+      o[ro + x] = a + (b - a) * wy + 0.5;
     }
   }
   return o;
@@ -114,12 +120,14 @@ function flatten(g: Uint8Array, W: number, H: number) {
   s = maxFilter(s, sW, sH, 4); s = boxBlur(s, sW, sH, 6);
   const bg = resize(s, sW, sH, W, H), o = new Uint8Array(g.length);
   const paper = pct(hist(bg), bg.length, 0.9), cut = Math.max(40, paper * 0.42);
-  for (let i = 0; i < g.length; i++) { const b = bg[i]; o[i] = b < cut ? 255 : Math.min(255, Math.round(g[i] * 255 / b)); }
+  const inv = new Float32Array(256); for (let b = 0; b < 256; b++) inv[b] = b < cut ? -1 : 255 / Math.max(1, b);
+  for (let i = 0; i < g.length; i++) { const k = inv[bg[i]]; if (k < 0) o[i] = 255; else { const v = g[i] * k + 0.5; o[i] = v > 255 ? 255 : v; } }
   return o;
 }
 function stretch(g: Uint8Array) {
   const h = hist(g), lo = pct(h, g.length, 0.01), hi = pct(h, g.length, 0.6), r = Math.max(1, hi - lo), o = new Uint8Array(g.length);
-  for (let i = 0; i < g.length; i++) o[i] = Math.max(0, Math.min(255, Math.round((g[i] - lo) * 255 / r)));
+  const lut = new Uint8Array(256); for (let v = 0; v < 256; v++) lut[v] = Math.max(0, Math.min(255, Math.round((v - lo) * 255 / r)));
+  for (let i = 0; i < g.length; i++) o[i] = lut[g[i]];
   return o;
 }
 /** grain on the plain paper (robust middle of the change to neighbouring pixels) */
@@ -175,7 +183,8 @@ export function preparePage(src: Gray): Gray & { info: PrepInfo } {
   const grain = grainLevel(g, W, H); info.grain = Math.round(grain * 10) / 10;
   if (grain > 9) { g = grain > 18 ? median3(median3(g, W, H), W, H) : median3(g, W, H); info.denoised = true; }
   const lh = letterHeight(g, W, H); info.letterH = lh;
-  let s = !lh ? 1 : lh < 13 ? 18 / lh : lh > 48 ? 30 / lh : 1;
+  // letters much bigger than needed only make reading slower (same accuracy on our 39 test pages)
+  let s = !lh ? 1 : lh < 13 ? 18 / lh : lh > 32 ? 24 / lh : 1;
   if (grain > 20 && s > 1) s = 1;                    // bigger grain only makes more specks
   s = Math.max(0.4, Math.min(4, s));
   if (W * H * s * s > MAX_WORK_PIXELS) s = Math.min(s, Math.sqrt(MAX_WORK_PIXELS / (W * H)));

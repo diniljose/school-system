@@ -587,7 +587,7 @@ export class TransportService {
   /**
    * Get a student's transport assignment
    */
-  async getStudentTransport(schoolId: string, schoolCode: string, studentId: string) {
+  async getStudentTransport(schoolId: string, schoolCode: string, studentId: string): Promise<any> {
     const transport = await this.transportModel
       .findOne({
         school: new Types.ObjectId(schoolId),

@@ -88,7 +88,7 @@ export class TransportController {
     @CurrentUser('school') schoolId: string,
     @CurrentUser('schoolCode') schoolCode: string,
     @Param('studentId') studentId: string,
-  ) {
+  ): Promise<any> {
     return this.transportService.getStudentTransport(schoolId, schoolCode, studentId);
   }
 
