@@ -40,6 +40,7 @@ import { StaffMemberSchema } from './schemas/staff-member.schema';
 import { TeachingHistorySchema } from './schemas/teaching-history.schema';
 import { StudentGoalSchema, RevisionProgressSchema, AchievementSchema } from './schemas/student-growth.schema';
 import { BankQuestionSchema, TestPaperSchema, TestAttemptSchema, MediaFileSchema } from './schemas/assessment.schema';
+import { BusMarkSchema, BusTripSchema } from './schemas/bus-attendance.schema';
 import { ClassNoteSchema } from './schemas/class-note.schema';
 
 // Schema registry for tenant databases
@@ -79,6 +80,8 @@ const TENANT_SCHEMAS: Record<string, Schema> = {
   TestAttempt: TestAttemptSchema,
   MediaFile: MediaFileSchema,
   ClassNote: ClassNoteSchema,
+  BusMark: BusMarkSchema,
+  BusTrip: BusTripSchema,
 };
 
 // Ids inside free-form lists (attendance marks, result subjects …) are saved and searched as real ids
@@ -178,6 +181,9 @@ export class TenantDatabaseService implements OnModuleDestroy {
         return;
       }
       for (const step of todo) {
+        for (const r of step.create || []) {
+          await roles.updateOne({ code: r.code }, { $setOnInsert: { ...r, isSystemRole: true, isActive: true, createdAt: new Date(), updatedAt: new Date() } }, { upsert: true });
+        }
         for (const [code, perms] of Object.entries(step.add || {})) {
           await roles.updateOne({ code, isSystemRole: true }, { $addToSet: { permissions: { $each: perms } } });
         }

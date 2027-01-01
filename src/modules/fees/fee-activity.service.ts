@@ -84,7 +84,27 @@ export class FeeActivityService {
     }
   }
 
+  private readonly tidied = new Set<string>();
+  /**
+   * Once per school after a restart: drop history lines about students that were removed
+   * completely (that only happens to records added by mistake, with no payments).
+   */
+  private async tidyOrphans(schoolCode: string): Promise<void> {
+    if (!schoolCode || this.tidied.has(schoolCode)) return;
+    this.tidied.add(schoolCode);
+    try {
+      const [Activity, Student] = await Promise.all([this.model(schoolCode), this.tenantDb.getTenantModel<any>(schoolCode, 'Student')]);
+      const ids: any[] = await Activity.distinct('student', { student: { $ne: null } });
+      if (ids.length) {
+        const alive = new Set((await Student.find({ _id: { $in: ids } }).select('_id').lean()).map((x: any) => String(x._id)));
+        const gone = ids.filter((x) => !alive.has(String(x)));
+        if (gone.length) await Activity.deleteMany({ student: { $in: gone } });
+      }
+    } catch { /* tidy-up never blocks the list */ }
+  }
+
   async list(schoolCode: string, q: { studentId?: string; limit?: number; page?: number; type?: string }) {
+    await this.tidyOrphans(schoolCode);
     const Activity = await this.model(schoolCode);
     const filter: any = {};
     if (q.studentId && oid(q.studentId)) filter.student = oid(q.studentId);

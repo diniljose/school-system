@@ -249,11 +249,12 @@ export class ExamsService {
       page = 1,
       limit = 20,
       examType,
-      academicYear,
       classId,
       startDate,
       endDate,
+      status,
     } = queryDto;
+    const academicYear = queryDto.academicYear || queryDto.academicYearId;
 
     const filter: any = { school: new Types.ObjectId(schoolId) };
 
@@ -279,6 +280,17 @@ export class ExamsService {
       }
     }
 
+    // Coming / Going on / Done are worked out from the dates (as the website does), not the saved status,
+    // which only changes when someone edits it. An exam that ends today is still going on today.
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const live: any[] = [];
+    if (status === 'scheduled') live.push({ startDate: { $gt: now } });
+    if (status === 'ongoing') live.push({ startDate: { $lte: now } }, { endDate: { $gte: todayStart } });
+    if (status === 'completed') live.push({ endDate: { $lt: todayStart } });
+    if (status) live.push({ status: { $ne: 'cancelled' } });
+    if (live.length) filter.$and = [...(filter.$and || []), ...live];
+
     const skip = (page - 1) * limit;
 
     const ExamModel = context?.isTenantUser && context?.schoolCode
@@ -298,12 +310,22 @@ export class ExamsService {
     ]);
 
     return {
-      data: exams,
+      data: exams.map((e: any) => ({ ...(e.toObject?.() ?? e), liveStatus: this.liveStatus(e, now, todayStart) })),
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
     };
+  }
+
+  /** What the exam is now, from its dates: scheduled, ongoing or completed (cancelled and postponed stay as saved). */
+  private liveStatus(e: any, now = new Date(), todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())): string {
+    if (e.status === 'cancelled' || e.status === 'postponed' || e.status === 'draft') return e.status;
+    const start = e.startDate ? new Date(e.startDate) : null;
+    const end = e.endDate ? new Date(e.endDate) : start;
+    if (start && start > now) return 'scheduled';
+    if (end && end < todayStart) return 'completed';
+    return start ? 'ongoing' : e.status || 'scheduled';
   }
 
   async findOne(id: string, schoolId: string) {
@@ -319,7 +341,7 @@ export class ExamsService {
       throw new NotFoundException('Exam not found');
     }
 
-    return exam;
+    return { ...((exam as any).toObject?.() ?? exam), liveStatus: this.liveStatus(exam) };
   }
 
   async update(id: string, updateExamDto: UpdateExamDto, schoolId: string, context?: TenantContext) {

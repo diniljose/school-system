@@ -58,8 +58,8 @@ export class TransfersService {
     }
     if (lastAttendanceDate) {
       const last = day(lastAttendanceDate);
-      if (last > leave) throw new BadRequestException('Last attendance date cannot be after the leaving date');
-      if (last > today) throw new BadRequestException('Last attendance date cannot be in the future');
+      // a planned transfer can have its last day ahead; it only has to come on or before the leaving date
+      if (last > leave) throw new BadRequestException('The last day in class must be on or before the leaving date');
       if (student.admissionDate && last < day(student.admissionDate)) throw new BadRequestException('Last attendance date cannot be before the admission date');
     }
   }

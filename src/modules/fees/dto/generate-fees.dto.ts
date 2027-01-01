@@ -1,14 +1,6 @@
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsMongoId,
-  IsDateString,
-  Min,
-  Max,
-} from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, IsOptional, IsMongoId, Min, Max, IsDate } from 'class-validator';
 
 export class GenerateFeesDto {
   @ApiProperty()
@@ -31,7 +23,8 @@ export class GenerateFeesDto {
 
   @ApiProperty()
   @IsNotEmpty()
-  @IsDateString()
+  @Type(() => Date)
+  @IsDate()
   dueDate: Date;
 
   @ApiPropertyOptional()

@@ -43,6 +43,9 @@ RoleSchema.index({ code: 1 }, { unique: true });
 /**
  * Default roles to be created for each school
  */
+/** What the built-in Bus attendant role can do: mark the bus, see notices and their own home screen. */
+export const BUS_ATTENDANT_PERMISSIONS = ['bus-attendance:mark', 'bus-attendance:view', 'dashboard:view', 'notification:view'];
+
 export const DEFAULT_SCHOOL_ROLES = [
   {
     name: 'School Administrator',
@@ -81,6 +84,7 @@ export const DEFAULT_SCHOOL_ROLES = [
       'timetable:create', 'timetable:view', 'timetable:update', 'timetable:delete',
       // Transport
       'transport:create', 'transport:view', 'transport:update', 'transport:delete',
+      'bus-attendance:mark', 'bus-attendance:view', // bus attendance (only used when the school turns it on)
       // Academic year
       'academic-year:create', 'academic-year:view', 'academic-year:update', 'academic-year:delete',
       // Reports
@@ -122,6 +126,7 @@ export const DEFAULT_SCHOOL_ROLES = [
       'role:view', 'role:create', 'role:update', 'role:delete',
       // Delete (the server keeps anyone with school history and only removes records added by mistake)
       'user:delete', 'student:delete', 'teacher:delete', 'parent:delete', 'class:delete', 'subject:delete', 'exam:delete', 'timetable:delete', 'notification:delete',
+      'attendance:delete', 'result:delete', 'transport:delete', 'fee:delete',
       // Dashboard
       'dashboard:view',
       // Student management
@@ -146,6 +151,7 @@ export const DEFAULT_SCHOOL_ROLES = [
       'timetable:view', 'timetable:create', 'timetable:update',
       // Transport
       'transport:view', 'transport:create', 'transport:update',
+      'bus-attendance:mark', 'bus-attendance:view', // bus attendance (only used when the school turns it on)
       // Academic year
       'academic-year:view', 'academic-year:create', 'academic-year:update',
       // Reports
@@ -208,6 +214,7 @@ export const DEFAULT_SCHOOL_ROLES = [
       'timetable:view', 'timetable:create', 'timetable:update',
       // Transport
       'transport:view', 'transport:create', 'transport:update',
+      'bus-attendance:mark', 'bus-attendance:view', // bus attendance (only used when the school turns it on)
       // Academic year
       'academic-year:view', 'academic-year:create', 'academic-year:update',
       // Reports
@@ -350,6 +357,13 @@ export const DEFAULT_SCHOOL_ROLES = [
     ],
   },
   {
+    name: 'Bus attendant',
+    code: 'bus_attendant',
+    description: 'Marks who gets on the school bus, morning and evening',
+    isSystemRole: true,
+    permissions: BUS_ATTENDANT_PERMISSIONS,
+  },
+  {
     name: 'Parent',
     code: 'parent',
     description: 'Parent with view access to their children only',
@@ -421,6 +435,8 @@ export const ALL_PERMISSIONS = [
   'timetable:create', 'timetable:view', 'timetable:update', 'timetable:delete',
   // Transport
   'transport:create', 'transport:view', 'transport:update', 'transport:delete',
+  // Bus attendance (who got on the school bus, morning and evening)
+  'bus-attendance:mark', 'bus-attendance:view',
   // Academic year
   'academic-year:create', 'academic-year:view', 'academic-year:update', 'academic-year:delete',
   // Reports
@@ -460,7 +476,13 @@ export const ALL_PERMISSIONS = [
  * Permissions added to the built-in roles after schools already exist. Each step runs once per school
  * (the school's database remembers the last step), so a school that later takes a permission away keeps it away.
  */
-export const ROLE_DEFAULT_UPGRADES: { version: number; add?: Record<string, string[]>; remove?: Record<string, string[]> }[] = [
+export const ROLE_DEFAULT_UPGRADES: {
+  version: number;
+  add?: Record<string, string[]>;
+  remove?: Record<string, string[]>;
+  /** built-in roles that older schools do not have yet (added only if missing) */
+  create?: { name: string; code: string; description: string; permissions: string[] }[];
+}[] = [
   {
     version: 1,
     // students and parents see every part of the app that is about their own family (pages show only their own data)
@@ -544,5 +566,20 @@ export const ROLE_DEFAULT_UPGRADES: { version: number; add?: Record<string, stri
     version: 8,
     // the principal is the school's top account: they can delete (records with history are kept by the server)
     add: { principal: ['user:delete', 'student:delete', 'teacher:delete', 'parent:delete', 'class:delete', 'subject:delete', 'exam:delete', 'timetable:delete', 'notification:delete'] },
+  },
+  {
+    version: 9,
+    // the principal can also remove a register, marks, a vehicle or a fee plan added by mistake (paid plans and history are protected)
+    add: { principal: ['attendance:delete', 'result:delete', 'transport:delete', 'fee:delete'] },
+  },
+  {
+    version: 10,
+    // bus attendance: leaders can mark and see it; a ready-made Bus attendant role for the staff who ride the bus
+    add: {
+      school_admin: ['bus-attendance:mark', 'bus-attendance:view'],
+      principal: ['bus-attendance:mark', 'bus-attendance:view'],
+      vice_principal: ['bus-attendance:mark', 'bus-attendance:view'],
+    },
+    create: [{ name: 'Bus attendant', code: 'bus_attendant', description: 'Marks who gets on the school bus, morning and evening', permissions: BUS_ATTENDANT_PERMISSIONS }],
   },
 ];

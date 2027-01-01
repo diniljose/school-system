@@ -537,7 +537,7 @@ export class TeachersService {
     }
 
     teacher.subjects.push(subjectId);
-    return teacher.save();
+    return teacher.save({ validateModifiedOnly: true });
   }
 
   async removeSubject(
@@ -689,7 +689,7 @@ export class TeachersService {
     }
 
     teacher.classTeacherOf = classObjectId;
-    return teacher.save();
+    return teacher.save({ validateModifiedOnly: true });
   }
 
   async getSchedule(
@@ -879,7 +879,9 @@ export class TeachersService {
       teacher.assignedClasses.push(classObjectId);
     }
 
-    return teacher.save();
+    // older teacher records can miss fields that are required today; only check what changed
+    if (!(teacher as any).school && schoolId && Types.ObjectId.isValid(schoolId)) (teacher as any).school = new Types.ObjectId(schoolId);
+    return teacher.save({ validateModifiedOnly: true });
   }
 
   /**
@@ -887,7 +889,7 @@ export class TeachersService {
    */
   async removeSubjectFromClass(
     teacherId: string,
-    dto: { subjectId: string; classId: string },
+    dto: { subjectId: string; classId: string; sections?: string[] },
     schoolId: string,
     context?: TenantContext,
   ): Promise<Teacher> {
@@ -907,16 +909,30 @@ export class TeachersService {
       throw new BadRequestException('No subject assignments found');
     }
 
-    const initialLength = teacher.subjectAssignments.length;
-    teacher.subjectAssignments = teacher.subjectAssignments.filter(
-      (a: any) => !(a.subject?.toString() === dto.subjectId && a.class?.toString() === dto.classId)
-    );
-
-    if (teacher.subjectAssignments.length === initialLength) {
+    const same = (a: any) => a.subject?.toString() === dto.subjectId && a.class?.toString() === dto.classId;
+    const drop = (dto.sections || []).map((x) => String(x).trim()).filter(Boolean);
+    if (!teacher.subjectAssignments.some(same)) {
       throw new NotFoundException('Subject-class assignment not found');
     }
+    if (drop.length) {
+      // take the teacher off these sections only; the other sections of the class keep them
+      const classModel = await this.getClassModel(context);
+      const cls: any = await classModel.findById(dto.classId).select('sections').lean();
+      const classSections: string[] = (cls?.sections || []).map((x: any) => String(x?.name ?? x)).filter(Boolean);
+      const next: any[] = [];
+      for (const a of teacher.subjectAssignments as any[]) {
+        if (!same(a)) { next.push(a); continue; }
+        // no sections listed means the whole class
+        const had: string[] = (a.sections || []).length ? (a.sections || []).map(String) : classSections;
+        const left = had.filter((x) => !drop.includes(x));
+        if (left.length) { a.sections = left; next.push(a); }
+      }
+      teacher.subjectAssignments = next as any;
+    } else {
+      teacher.subjectAssignments = teacher.subjectAssignments.filter((a: any) => !same(a));
+    }
 
-    return teacher.save();
+    return teacher.save({ validateModifiedOnly: true });
   }
 
   /**

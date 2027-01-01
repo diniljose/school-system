@@ -1,3 +1,5 @@
+import { IsOptional, IsString, MinLength, MaxLength } from 'class-validator';
+import { IsOptionalPhone } from '../../common/validators/phone';
 import { friendlyValidationErrors } from '../../common/pipes/friendly-validation';
 import {
   Controller,
@@ -61,6 +63,12 @@ function checkAssignable(req: Request, opts: { role?: string; permissions?: stri
     const extra = opts.permissions.filter(p => p === '*' || !(mine.has('*') || mine.has(p)));
     if (extra.length) throw new ForbiddenException(`You cannot give permissions you do not have: ${extra.slice(0, 5).join(', ')}`);
   }
+}
+
+export class UpdateMyProfileDto {
+  @IsOptional() @IsString() @MinLength(1, { message: 'First name cannot be empty' }) @MaxLength(50) firstName?: string;
+  @IsOptional() @IsString() @MaxLength(50) lastName?: string;
+  @IsOptionalPhone() phone?: string;
 }
 
 @ApiTags('Users')
@@ -128,6 +136,16 @@ export class UsersController {
       schoolCode: (req as any).user?.schoolCode,
       isTenantUser: (req as any).user?.isTenantUser,
     });
+  }
+
+  /** anyone signed in may change their own name and phone (not their sign-in email, role or rights) */
+  @Patch('profile')
+  @ApiOperation({ summary: 'Update my own name and phone' })
+  async updateMyProfile(@Body() dto: UpdateMyProfileDto, @Req() req: Request) {
+    const me: any = (req as any).user || {};
+    const id = String(me.userId || me.sub || me.id || me._id || '');
+    if (!id) throw new ForbiddenException('Sign in again to change your profile.');
+    return this.usersService.updateMyProfile(id, dto, { schoolCode: me.schoolCode, isTenantUser: me.isTenantUser });
   }
 
   @Patch(':id')

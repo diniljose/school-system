@@ -525,7 +525,10 @@ export class StudentsService {
         Attendance.countDocuments({ 'records.student': sid }), Result.countDocuments({ student: sid }),
         Fee.countDocuments({ student: sid, $or: [{ paidAmount: { $gt: 0 } }, { 'payments.0': { $exists: true } }] }), TestAttempt.countDocuments({ student: sid }), Achievement.countDocuments({ student: sid }),
       ]);
-      const history = att + res + fee + tests + ach;
+      // a waiting or finished transfer is part of the record; a cancelled one is not
+      const Transfer = await M('Transfer');
+      const liveTransfers = await Transfer.countDocuments({ student: sid, status: { $ne: 'cancelled' } }).catch(() => 0);
+      const history = att + res + fee + tests + ach + liveTransfers;
       if (history === 0) {
         await Promise.all([
           Fee.deleteMany({ student: sid }),   // only bills nobody paid (any payment keeps the student, above)
@@ -533,13 +536,17 @@ export class StudentsService {
           Enrollment.deleteMany({ student: sid }),
           User.deleteMany(st.user ? { $or: [{ _id: st.user }, { profile: sid, role: 'student' }] } : { profile: sid, role: 'student' }),
           Parent.updateMany({ children: sid }, { $pull: { children: sid } } as any),
+          Transfer.deleteMany({ student: sid, status: 'cancelled' }).catch(() => undefined),
+          M('FeeActivity').then((A: any) => A.deleteMany({ student: sid })).catch(() => undefined),   // nothing was paid, so no money history to keep
+          // off any bus route (routes live in the main database)
+          ((this.studentModel as any).db?.models?.['Transport']?.updateMany({ 'assignedStudents.student': sid }, { $pull: { assignedStudents: { student: sid } } }) ?? Promise.resolve()).catch?.(() => undefined),
         ]);
         await Student.deleteOne({ _id: sid });
         if (userId) await this.logActivity(AuditAction.DELETE, id, `Removed student ${st.firstName} ${st.lastName || ''}`.trim(), schoolId, userId, context).catch(() => undefined);
         return { deleted: true, message: `${st.firstName} ${st.lastName || ''} was removed.`.replace(/\s+\./, '.') };
       }
       const kept = await this.updateStatus(id, StudentStatus.INACTIVE, schoolId, context, userId, true);
-      const parts = [att && 'attendance', res && 'marks', fee && 'payments', tests && 'online tests', ach && 'achievements'].filter(Boolean).join(', ');
+      const parts = [att && 'attendance', res && 'marks', fee && 'payments', tests && 'online tests', ach && 'achievements', liveTransfers && 'a transfer'].filter(Boolean).join(', ');
       return { ...(kept as any).toObject?.() ?? kept, deleted: false, message: `Kept as inactive because the student already has ${parts}. Their records stay for reports.` };
     }
     return this.updateStatus(id, StudentStatus.INACTIVE, schoolId, context, userId, true);

@@ -22,6 +22,7 @@ import { CreateTimetableDto } from './dto/create-timetable.dto';
 import { UpdateTimetableDto } from './dto/update-timetable.dto';
 import { AddPeriodDto } from './dto/add-period.dto';
 import { QueryTimetableDto } from './dto/query-timetable.dto';
+import { AutoTimetableDto } from './dto/auto-timetable.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -53,6 +54,33 @@ export class TimetableController {
   ) {
     const context = { schoolId, schoolCode, isTenantUser };
     return this.timetableService.create(createTimetableDto, schoolId, userId, context);
+  }
+
+  @Get('plan')
+  @RequirePermissions('timetable:view')
+  @ApiOperation({ summary: 'Subjects of a class/section with the teachers assigned to each' })
+  async plan(
+    @Query('classId') classId: string,
+    @Query('section') section: string,
+    @Query('academicYearId') academicYearId: string,
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+    @CurrentUser('isTenantUser') isTenantUser: boolean,
+  ) {
+    return this.timetableService.teachingPlan(classId, section || undefined, academicYearId || undefined, { schoolId, schoolCode, isTenantUser } as any);
+  }
+
+  @Post('auto')
+  @RequirePermissions('timetable:create')
+  @ApiOperation({ summary: 'Fill a week automatically for one or more sections (preview, or save)' })
+  async auto(
+    @Body() dto: AutoTimetableDto,
+    @CurrentUser('school') schoolId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('schoolCode') schoolCode: string,
+    @CurrentUser('isTenantUser') isTenantUser: boolean,
+  ) {
+    return this.timetableService.autoFill(dto, schoolId, userId, { schoolId, schoolCode, isTenantUser } as any);
   }
 
   @Get()

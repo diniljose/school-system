@@ -206,7 +206,8 @@ export class DashboardService {
       studentModel.countDocuments(baseFilter),
       studentModel.countDocuments({ ...baseFilter, status: 'active' }),
       teacherModel.countDocuments(baseFilter),
-      teacherModel.countDocuments({ ...baseFilter, status: 'active' }),
+      // a removed teacher with history is switched off (isActive false) but keeps status 'active'
+      teacherModel.countDocuments({ ...baseFilter, status: 'active', isActive: { $ne: false } }),
       classModel.countDocuments(baseFilter),
       classModel.countDocuments({ ...baseFilter, isActive: true }),
       subjectModel.countDocuments(baseFilter),
@@ -911,7 +912,8 @@ export class DashboardService {
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         
-        const attendance = (await this.attendanceRate(attendanceModel, String(childId), thirtyDaysAgo)) ?? 0;
+        const rate = await this.attendanceRate(attendanceModel, String(childId), thirtyDaysAgo);
+        const attendance = rate ?? 0;
 
         // Get latest grade
         const latestResult = await resultModel
@@ -922,38 +924,59 @@ export class DashboardService {
         return {
           id: (student as any)._id.toString(),
           _id: (student as any)._id.toString(), // the website links use _id
-          name: `${student.firstName} ${student.lastName}`,
+          name: `${student.firstName} ${student.lastName}`.trim(),
+          firstName: student.firstName,
+          lastName: student.lastName || '',
           class: (student.currentClass as any)?.name || 'N/A',
           section: (student as any).currentSection || '',
           attendance,
+          // false = no register has been taken for this child in the last 30 days (so 0% would be misleading)
+          attendanceTaken: rate !== null,
           grade: (latestResult as any)?.grade || '-',
           rank: (latestResult as any)?.rank || '-',
         };
       })
     );
 
-    // Calculate fee totals
-    let totalDue = 0;
+    // Fee totals, counted the same way as the school dashboard and the Fees screen:
+    // a waived bill owes nothing; the balance never goes below zero.
+    let totalDue = 0; // everything billed
     let totalPaid = 0;
+    let pending = 0; // still owed
+    const owedByChild = new Map<string, { owed: number; bills: number }>();
 
     if (childrenIds.length > 0) {
-      const allFees = await feeModel.find({
-        student: { $in: childrenIds },
-      });
+      const allFees = await feeModel
+        .find({ student: { $in: childrenIds }, isDeleted: { $ne: true } })
+        .select('student netAmount totalAmount paidAmount balanceAmount status')
+        .lean();
 
       allFees.forEach((fee: any) => {
-        totalDue += fee.netAmount || fee.totalAmount || 0;
-        totalPaid += fee.paidAmount || 0;
+        const net = fee.netAmount ?? fee.totalAmount ?? 0;
+        const paid = fee.paidAmount || 0;
+        const owed = fee.status === 'waived' ? 0 : Math.max(0, fee.balanceAmount ?? net - paid);
+        totalDue += net;
+        totalPaid += paid;
+        pending += owed;
+        const k = String(fee.student);
+        const cur = owedByChild.get(k) || { owed: 0, bills: 0 };
+        owedByChild.set(k, { owed: cur.owed + owed, bills: cur.bills + 1 });
       });
     }
+
+    const list = children.filter(Boolean).map((c: any) => {
+      const f = owedByChild.get(c.id) || { owed: 0, bills: 0 };
+      // the website's parent home reads pendingFees / feeStatus for each child
+      return { ...c, pendingFees: f.owed, feeStatus: f.bills === 0 ? 'No fees' : f.owed > 0 ? 'Pending' : 'Paid' };
+    });
 
     return {
       success: true,
       data: {
-        children: children.filter(Boolean),
+        children: list,
         totalDue,
         totalPaid,
-        pending: totalDue - totalPaid,
+        pending,
       },
     };
   }

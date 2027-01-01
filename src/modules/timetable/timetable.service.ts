@@ -144,6 +144,28 @@ export class TimetableService {
     return (await this.academicYearModelOf());
   }
 
+  /** plain-language checks on the school day and the periods placed in it */
+  private checkDayPlan(dto: { timeSlots?: any[]; schedule?: any[] }): void {
+    const mins = (t?: string) => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + m; };
+    const slots = [...(dto.timeSlots || [])].sort((a, b) => mins(a.startTime) - mins(b.startTime));
+    slots.forEach((sl, i) => {
+      const label = sl.isBreak ? (sl.breakName || 'A break') : `Period ${sl.periodNumber}`;
+      if (mins(sl.endTime) <= mins(sl.startTime)) throw new BadRequestException(`${label} must end after it starts (${sl.startTime} - ${sl.endTime}).`);
+      const next = slots[i + 1];
+      if (next && mins(next.startTime) < mins(sl.endTime)) {
+        const nl = next.isBreak ? (next.breakName || 'a break') : `period ${next.periodNumber}`;
+        throw new BadRequestException(`${label} (${sl.startTime} - ${sl.endTime}) overlaps ${nl} (${next.startTime} - ${next.endTime}).`);
+      }
+    });
+    const seen = new Set<string>();
+    for (const p of dto.schedule || []) {
+      const key = `${p.day}|${p.periodNumber}`;
+      if (seen.has(key)) throw new BadRequestException(`Period ${p.periodNumber} on ${String(p.day).charAt(0).toUpperCase() + String(p.day).slice(1)} is filled twice. Keep only one.`);
+      seen.add(key);
+      if (p.startTime && p.endTime && mins(p.endTime) <= mins(p.startTime)) throw new BadRequestException(`Period ${p.periodNumber} on ${p.day} must end after it starts.`);
+    }
+  }
+
   async create(
     createTimetableDto: CreateTimetableDto,
     schoolId: string,
@@ -151,6 +173,7 @@ export class TimetableService {
     context?: TenantContext,
   ) {
     try {
+      this.checkDayPlan(createTimetableDto);
       const { allowTeacherConflicts = false, ...timetableInput } =
         createTimetableDto;
       const classModel = await this.getClassModel(context);
@@ -224,7 +247,7 @@ export class TimetableService {
         );
         if (conflicts.length > 0) {
           throw new ConflictException({
-            message: 'Teacher schedule conflicts detected',
+            message: this.conflictMessage(conflicts),
             conflicts,
           });
         }
@@ -246,12 +269,13 @@ export class TimetableService {
     } catch (error) {
       if (
         error instanceof NotFoundException ||
-        error instanceof ConflictException
+        error instanceof ConflictException ||
+        error instanceof BadRequestException
       ) {
         throw error;
       }
       throw new BadRequestException(
-        'Failed to create timetable: ' + error.message,
+        'Could not save the timetable: ' + error.message,
       );
     }
   }
@@ -446,13 +470,31 @@ export class TimetableService {
               time: `${candidate.startTime} - ${candidate.endTime}`,
               conflictingClass: timetable.class,
               conflictingSection: timetable.section,
+              className: `${(timetable.class as any)?.name || 'another class'}${timetable.section ? ' ' + timetable.section : ''}`,
             });
           }
         }
       }
     }
-
+    if (conflicts.length) {
+      // names, so the message can say who is busy (not just that someone is)
+      try {
+        const Teacher = await this.getTeacherModel(context);
+        const ts: any[] = await Teacher.find({ _id: { $in: [...new Set(conflicts.map((c) => c.teacher))].map((x) => new Types.ObjectId(x)) } }).select('firstName lastName').lean();
+        const name = new Map(ts.map((t) => [String(t._id), `${t.firstName || ''} ${t.lastName || ''}`.trim()]));
+        for (const c of conflicts) c.teacherName = name.get(String(c.teacher)) || 'That teacher';
+      } catch { /* names are a nicety */ }
+    }
     return conflicts;
+  }
+
+  /** "ZZ One already teaches class 9 A on Friday at 08:00 - 08:45." */
+  private conflictMessage(conflicts: any[]): string {
+    const c = conflicts[0];
+    if (!c) return 'Teacher schedule conflicts detected';
+    const day = String(c.day || '').charAt(0).toUpperCase() + String(c.day || '').slice(1);
+    const more = conflicts.length > 1 ? ` (and ${conflicts.length - 1} more)` : '';
+    return `${c.teacherName || 'That teacher'} already teaches ${c.className || 'another class'} on ${day} at ${c.time}${more}. Pick another teacher or another period.`;
   }
 
   async update(
@@ -506,6 +548,7 @@ export class TimetableService {
         }
       }
 
+      this.checkDayPlan(updateTimetableDto);
       const {
         allowTeacherConflicts = false,
         ...timetableUpdateInput
@@ -564,7 +607,7 @@ export class TimetableService {
           );
           if (conflicts.length > 0) {
             throw new ConflictException({
-              message: 'Teacher schedule conflicts detected',
+              message: this.conflictMessage(conflicts),
               conflicts,
             });
           }
@@ -615,11 +658,11 @@ export class TimetableService {
 
       return updatedTimetable;
     } catch (error) {
-      if (error instanceof NotFoundException || error instanceof ConflictException) {
+      if (error instanceof NotFoundException || error instanceof ConflictException || error instanceof BadRequestException) {
         throw error;
       }
       throw new BadRequestException(
-        'Failed to update timetable: ' + error.message,
+        'Could not save the timetable: ' + error.message,
       );
     }
   }
@@ -1020,6 +1063,280 @@ export class TimetableService {
       availableRooms,
       totalAvailable: availableRooms.length,
     };
+  }
+
+  // ─────────────────────────── planning helpers ───────────────────────────
+
+  /** subjects taught in a class (and section) with the teachers assigned to each */
+  async teachingPlan(classId: string, section: string | undefined, academicYearId: string | undefined, context?: TenantContext) {
+    if (!Types.ObjectId.isValid(classId)) throw new BadRequestException('Pick the class again from the list.');
+    const cid = new Types.ObjectId(classId);
+    const [Klass, Subject, Teacher] = await Promise.all([this.getClassModel(context), this.getSubjectModel(context), this.getTeacherModel(context)]);
+    const cls: any = await Klass.findById(cid).select('name sections').lean();
+    if (!cls) throw new NotFoundException('Class not found');
+    const teachers: any[] = await Teacher.find({ isActive: { $ne: false }, status: { $nin: ['inactive', 'resigned', 'terminated'] } })
+      .select('firstName lastName subjects subjectAssignments').lean();
+    const sameYear = (a: any) => !a.academicYear || !academicYearId || String(a.academicYear) === String(academicYearId);
+    const coversSection = (a: any) => !section || !(a.sections || []).length || (a.sections || []).includes(section);
+    const assignedHere = (t: any, sid: string) => (t.subjectAssignments || []).some((a: any) => String(a.subject) === sid && String(a.class) === String(cid) && sameYear(a) && coversSection(a));
+    const assignedSubjectIds = new Set<string>();
+    for (const t of teachers) for (const a of t.subjectAssignments || []) if (String(a.class) === String(cid) && sameYear(a) && coversSection(a)) assignedSubjectIds.add(String(a.subject));
+    const subjects: any[] = await Subject.find({
+      isActive: { $ne: false },
+      $or: [{ classes: cid }, { _id: { $in: [...assignedSubjectIds].map((x) => new Types.ObjectId(x)) } }],
+    }).select('name code hoursPerWeek').sort({ name: 1 }).lean();
+    const name = (t: any) => `${t.firstName || ''} ${t.lastName || ''}`.trim();
+    // the class teacher of this section: the class-teacher assignment, or the teacher set on the section itself
+    let classTeacherId: string | undefined;
+    try {
+      const CTA: any = await this.tenantDatabaseService.getTenantModel<any>((context as any)?.schoolCode || currentSchoolCode(), 'ClassTeacherAssignment');
+      const q: any = { class: cid, isClassTeacher: true, isActive: true };
+      if (section) q.section = section;
+      if (academicYearId && Types.ObjectId.isValid(academicYearId)) q.academicYear = new Types.ObjectId(academicYearId);
+      const a: any = await CTA.findOne(q).select('teacher').lean();
+      if (a?.teacher) classTeacherId = String(a.teacher);
+    } catch { /* no assignments collection */ }
+    if (!classTeacherId) {
+      const sec = (cls.sections || []).find((x: any) => x.name === section);
+      if (sec?.classTeacher) classTeacherId = String(sec.classTeacher);
+    }
+    const ctDoc = classTeacherId ? teachers.find((t) => String(t._id) === classTeacherId) : undefined;
+    return {
+      class: { _id: String(cid), name: cls.name, sections: (cls.sections || []).map((x: any) => x.name) },
+      section: section || '',
+      classTeacher: ctDoc ? { _id: String(ctDoc._id), name: name(ctDoc) } : null,
+      subjects: subjects.map((sub) => {
+        const sid = String(sub._id);
+        const assigned = teachers.filter((t) => assignedHere(t, sid)).map((t) => ({ _id: String(t._id), name: name(t) }));
+        // teachers who list the subject but are not assigned to this class: offered, never auto-picked
+        const canTeach = teachers.filter((t) => !assignedHere(t, sid) && (t.subjects || []).some((x: any) => String(x) === sid)).map((t) => ({ _id: String(t._id), name: name(t) }));
+        return { _id: sid, name: sub.name, code: sub.code, hoursPerWeek: sub.hoursPerWeek || 0, teachers: assigned, canTeach };
+      }),
+    };
+  }
+
+  /**
+   * Make a week for one or more sections: each subject gets its periods, spread over the days,
+   * taught by its assigned teacher, never at a time that teacher already teaches elsewhere.
+   */
+  async autoFill(dto: any, schoolId: string, userId: string, context?: TenantContext) {
+    this.checkDayPlan({ timeSlots: dto.timeSlots });
+    const mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+    const Klass = await this.getClassModel(context);
+    const TT = await this.getTimetableModel(context);
+    const cls: any = await Klass.findById(dto.classId).select('name sections').lean();
+    if (!cls) throw new NotFoundException('Class not found');
+    const classSections: string[] = (cls.sections || []).map((x: any) => x.name);
+    const targets: string[] = dto.sections?.length ? dto.sections : (classSections.length ? classSections : ['']);
+    const bad = targets.filter((x) => x && classSections.length && !classSections.includes(x));
+    if (bad.length) throw new BadRequestException(`${cls.name} has no section ${bad.join(', ')}.`);
+    const order = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    const days: string[] = [...new Set<string>(dto.workingDays)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const periods = [...dto.timeSlots].filter((t: any) => !t.isBreak).sort((a: any, b: any) => mins(a.startTime) - mins(b.startTime));
+    if (!periods.length) throw new BadRequestException('The school day needs at least one period (not only breaks).');
+    const maxPerDay = Math.max(1, Number(dto.maxPerDay) || 2);
+    const ay = new Types.ObjectId(dto.academicYearId);
+
+    // what every teacher already teaches in other classes this year
+    const others: any[] = await TT.find({ academicYear: ay, isActive: true, $nor: [{ class: new Types.ObjectId(dto.classId), section: { $in: targets } }] })
+      .select('class section schedule').lean();
+    const busy = new Map<string, { day: string; s: number; e: number; where: string }[]>();
+    const classNames = new Map<string, string>();
+    const markBusy = (teacher: any, day: string, st: string, en: string, where: string) => {
+      if (!teacher) return;
+      const k = String(teacher); if (!busy.has(k)) busy.set(k, []);
+      busy.get(k)!.push({ day, s: mins(st), e: mins(en), where });
+    };
+    for (const t of others) for (const p of t.schedule || []) markBusy(p.teacher, p.day, p.startTime, p.endTime, String(t.class));
+    const isFree = (teacher: string, day: string, st: string, en: string) =>
+      !(busy.get(teacher) || []).some((b) => b.day === day && mins(st) < b.e && mins(en) > b.s);
+
+    // every class teacher in the school: when the first-period rule is on, their first period is kept for their own class
+    const classTeachers = new Set<string>();
+    if (Number(dto.classTeacherFirstDays) > 0) {
+      try {
+        const CTA: any = await this.tenantDatabaseService.getTenantModel<any>((context as any)?.schoolCode || currentSchoolCode(), 'ClassTeacherAssignment');
+        for (const a of await CTA.find({ isClassTeacher: true, isActive: true, academicYear: ay }).select('teacher').lean()) classTeachers.add(String(a.teacher));
+      } catch { /* none */ }
+      for (const c of await Klass.find({}).select('sections').lean()) for (const x of (c as any).sections || []) if (x.classTeacher) classTeachers.add(String(x.classTeacher));
+    }
+
+    const results: any[] = [];
+    for (const section of targets) {
+      const plan = await this.teachingPlan(dto.classId, section || undefined, dto.academicYearId, context);
+      const warnings: string[] = [];
+      const label = `${cls.name}${section ? ' · ' + section : ''}`;
+      if (!plan.subjects.length) {
+        results.push({ section, label, schedule: [], placed: 0, wanted: 0, warnings: [`${label} has no subjects yet. Link subjects to this class first.`], saved: false });
+        continue;
+      }
+      const existing: any = await TT.findOne({ class: new Types.ObjectId(dto.classId), section, academicYear: ay, isActive: true }).lean();
+      const cells = new Map<string, any>(); // "day|periodNumber" -> entry
+      const keyOf = (d: string, n: number) => `${d}|${n}`;
+      if (dto.keepExisting && existing) {
+        for (const p of existing.schedule || []) {
+          const slot = periods.find((x: any) => x.periodNumber === p.periodNumber);
+          if (!slot || !days.includes(p.day)) continue;
+          cells.set(keyOf(p.day, p.periodNumber), { ...p, startTime: slot.startTime, endTime: slot.endTime });
+        }
+      }
+      for (const p of cells.values()) markBusy(p.teacher, p.day, p.startTime, p.endTime, `${dto.classId}|${section}`);
+      const keptSize = cells.size;
+
+      // how many periods each subject gets this week
+      const total = days.length * periods.length;
+      const free = total - cells.size;
+      const given = dto.periodsPerSubject || {};
+      const keptCount = new Map<string, number>();
+      for (const p of cells.values()) keptCount.set(String(p.subject), (keptCount.get(String(p.subject)) || 0) + 1);
+      const want = new Map<string, number>();
+      const open: any[] = [];
+      for (const sub of plan.subjects) {
+        const n = Number.isFinite(+given[sub._id]) && given[sub._id] !== null && given[sub._id] !== '' ? Math.max(0, Math.floor(+given[sub._id])) : (sub.hoursPerWeek > 0 ? sub.hoursPerWeek : -1);
+        if (n >= 0) want.set(sub._id, Math.max(0, n - (keptCount.get(sub._id) || 0))); else open.push(sub);
+      }
+      const fixed = [...want.values()].reduce((a, b) => a + b, 0);
+      if (open.length) {
+        // subjects without a set number get a fair share: never more than an even split of the week
+        const fair = Math.ceil(total / plan.subjects.length);
+        const left = Math.max(0, free - fixed);
+        const share = Math.min(fair, Math.floor(left / open.length));
+        let extra = share < fair ? Math.min(left - share * open.length, open.length) : 0;
+        for (const sub of open) { want.set(sub._id, Math.max(0, share + (extra-- > 0 ? 1 : 0) - (keptCount.get(sub._id) || 0))); }
+      }
+      const wanted = [...want.values()].reduce((a, b) => a + b, 0);
+      if (wanted > free) {
+        // more asked than the week holds: shrink every subject fairly instead of letting the first ones take it all
+        const scale = free / wanted;
+        const ids = [...want.keys()];
+        let used = 0;
+        for (const id of ids) { const v = Math.floor(want.get(id)! * scale); want.set(id, v); used += v; }
+        for (const id of [...ids].sort((a, b) => (want.get(b)! - want.get(a)!))) { if (used >= free) break; want.set(id, want.get(id)! + 1); used++; }
+        warnings.push(`The subjects ask for ${wanted} periods but the week has ${free} free. Each subject was given a fair part.`);
+      }
+
+      // subjects with the fewest teacher choices and the most periods go first
+      const subs = plan.subjects.filter((x: any) => (want.get(x._id) || 0) > 0)
+        .sort((a: any, b: any) => (a.teachers.length || 99) - (b.teachers.length || 99) || (want.get(b._id)! - want.get(a._id)!));
+      for (const sub of plan.subjects) if (!sub.teachers.length && (want.get(sub._id) || 0) > 0)
+        warnings.push(`${sub.name} has no teacher assigned for ${label}. Its periods were placed without a teacher.`);
+
+      const perDay = (sid: string, d: string) => [...cells.values()].filter((p) => String(p.subject) === sid && p.day === d).length;
+
+      // ── the class teacher's first periods ──
+      const ctWant = Math.min(Math.max(0, Math.floor(Number(dto.classTeacherFirstDays) || 0)), days.length);
+      const ctPlaced: string[] = [];
+      if (ctWant > 0) {
+        const ct = (plan as any).classTeacher as { _id: string; name: string } | null;
+        const first = periods[0];
+        const ctSubjects = ct ? plan.subjects.filter((x: any) => x.teachers.some((t: any) => t._id === ct._id)) : [];
+        if (!ct) warnings.push(`${label} has no class teacher set, so the first periods were filled like the others.`);
+        else if (!ctSubjects.length) warnings.push(`${ct.name} is the class teacher of ${label} but is not assigned to teach any subject here, so the first periods were filled like the others.`);
+        else {
+          // days already given to the class teacher (kept periods) count
+          for (const d of days) { const c = cells.get(keyOf(d, first.periodNumber)); if (c && String(c.teacher || '') === ct._id) ctPlaced.push(d); }
+          // preferred days spread over the week (3 of 5 → Mon, Wed, Fri), the rest as fall-backs
+          const spread: string[] = [];
+          for (let i = 0; i < ctWant; i++) spread.push(days[ctWant === 1 ? 0 : Math.round((i * (days.length - 1)) / (ctWant - 1))]);
+          const tryOrder = [...new Set([...spread, ...days])];
+          let busyElsewhere = 0;
+          for (const d of tryOrder) {
+            if (ctPlaced.length >= ctWant) break;
+            if (ctPlaced.includes(d) || cells.has(keyOf(d, first.periodNumber))) continue;
+            if (!isFree(ct._id, d, first.startTime, first.endTime)) { busyElsewhere++; continue; }
+            // the class teacher's subject with the most periods still to give
+            const sub = [...ctSubjects].sort((a: any, b: any) => (want.get(b._id) || 0) - (want.get(a._id) || 0))[0];
+            if (!((want.get(sub._id) || 0) > 0)) { warnings.push(`${ct.name}'s subjects in ${label} have no periods left for more first periods; give them more periods a week.`); break; }
+            cells.set(keyOf(d, first.periodNumber), {
+              day: d, periodNumber: first.periodNumber, periodType: 'lecture', subject: new Types.ObjectId(sub._id), teacher: new Types.ObjectId(ct._id),
+              startTime: first.startTime, endTime: first.endTime, duration: mins(first.endTime) - mins(first.startTime),
+            });
+            markBusy(ct._id, d, first.startTime, first.endTime, `${dto.classId}|${section}`);
+            want.set(sub._id, (want.get(sub._id) || 0) - 1);
+            ctPlaced.push(d);
+          }
+          if (ctPlaced.length < ctWant) {
+            warnings.push(busyElsewhere
+              ? `${ct.name} takes the first period on ${ctPlaced.length} of ${ctWant} days here: on the other days they already teach another class at that time (for example as class teacher of another section).`
+              : `${ct.name} takes the first period on ${ctPlaced.length} of ${ctWant} days here.`);
+          }
+        }
+      }
+      const sameNext = (sid: string, d: string, idx: number) =>
+        [idx - 1, idx + 1].some((j) => j >= 0 && j < periods.length && String(cells.get(keyOf(d, periods[j].periodNumber))?.subject || '') === sid);
+      const load = new Map<string, number>();
+      let placed = 0;
+      // hand out one period at a time, round-robin over subjects, so no subject is squeezed to the end
+      const remaining = new Map(subs.map((x: any) => [x._id, want.get(x._id)!]));
+      const shortBy = new Map<string, number>();
+      let progress = true;
+      while (progress) {
+        progress = false;
+        for (const sub of subs) {
+          if (!(remaining.get(sub._id)! > 0)) continue;
+          let done = false;
+          for (const strict of [2, 1, 0]) {
+            const dayOrder = [...days].sort((a, b) => perDay(sub._id, a) - perDay(sub._id, b) || days.indexOf(a) - days.indexOf(b));
+            for (const d of dayOrder) {
+              if (strict >= 1 && perDay(sub._id, d) >= maxPerDay) continue;
+              for (let i = 0; i < periods.length && !done; i++) {
+                const slot = periods[i];
+                if (cells.has(keyOf(d, slot.periodNumber))) continue;
+                if (strict >= 2 && sameNext(sub._id, d, i)) continue;
+                let teacher: string | undefined;
+                if (sub.teachers.length) {
+                  const choice = [...sub.teachers].sort((a: any, b: any) => (load.get(a._id) || 0) - (load.get(b._id) || 0))
+                    .find((t: any) => isFree(t._id, d, slot.startTime, slot.endTime)
+                      // a class teacher's first period stays free for their own class (the days chosen for it are filled above)
+                      && !(strict >= 1 && ctWant > 0 && i === 0 && classTeachers.has(t._id)));
+                  if (!choice) continue; // every teacher of this subject is busy then
+                  teacher = choice._id;
+                }
+                cells.set(keyOf(d, slot.periodNumber), {
+                  day: d, periodNumber: slot.periodNumber, periodType: 'lecture', subject: new Types.ObjectId(sub._id),
+                  ...(teacher ? { teacher: new Types.ObjectId(teacher) } : {}),
+                  startTime: slot.startTime, endTime: slot.endTime, duration: mins(slot.endTime) - mins(slot.startTime),
+                });
+                if (teacher) { markBusy(teacher, d, slot.startTime, slot.endTime, `${dto.classId}|${section}`); load.set(teacher, (load.get(teacher) || 0) + 1); }
+                done = true;
+              }
+              if (done) break;
+            }
+            if (done) break;
+          }
+          if (done) { remaining.set(sub._id, remaining.get(sub._id)! - 1); placed++; progress = true; }
+          else { shortBy.set(sub._id, remaining.get(sub._id)!); remaining.set(sub._id, 0); }
+        }
+      }
+      const anyEmpty = days.some((d) => periods.some((p: any) => !cells.has(keyOf(d, p.periodNumber))));
+      for (const [sid, n] of shortBy) {
+        const sub = plan.subjects.find((x: any) => x._id === sid);
+        warnings.push(anyEmpty
+          ? `${sub?.name}: ${n} ${n === 1 ? 'period' : 'periods'} could not be placed, because its teacher is teaching other classes at every free time.`
+          : `${sub?.name}: ${n} ${n === 1 ? 'period' : 'periods'} did not fit; the week is full.`);
+      }
+      const schedule = [...cells.values()].sort((a, b) => days.indexOf(a.day) - days.indexOf(b.day) || a.periodNumber - b.periodNumber);
+      const emptyLeft = total - schedule.length;
+      if (emptyLeft > 0 && !shortBy.size && wanted <= free) warnings.push(`${emptyLeft} ${emptyLeft === 1 ? 'period is' : 'periods are'} left free. Give a subject more periods a week to fill ${emptyLeft === 1 ? 'it' : 'them'}.`);
+      const result: any = { section, label, classTeacher: (plan as any).classTeacher?.name || null, classTeacherFirst: ctPlaced.length, schedule, placed: schedule.length, added: placed, kept: keptSize, wanted: Math.min(total, wanted + keptSize), free: total - schedule.length, warnings, saved: false };
+
+      if (dto.save) {
+        const starts = periods.map((p: any) => p.startTime), ends = periods.map((p: any) => p.endTime);
+        const dur = mins(periods[0].endTime) - mins(periods[0].startTime);
+        const breaks = dto.timeSlots.filter((t: any) => t.isBreak);
+        const payload: any = {
+          academicYear: dto.academicYearId, class: dto.classId, section, effectiveFrom: new Date().toISOString(), workingDays: days,
+          timeSlots: dto.timeSlots.map((t: any) => ({ periodNumber: t.periodNumber, startTime: t.startTime, endTime: t.endTime, isBreak: !!t.isBreak, breakName: t.breakName || undefined })),
+          timings: { schoolStartTime: [...starts, ...breaks.map((b: any) => b.startTime)].sort()[0], schoolEndTime: [...ends, ...breaks.map((b: any) => b.endTime)].sort().slice(-1)[0], periodDuration: Math.max(1, dur), breakDuration: 15, lunchDuration: 30 },
+          breaks: breaks.map((b: any) => ({ name: b.breakName || 'Break', startTime: b.startTime, endTime: b.endTime, duration: Math.max(1, mins(b.endTime) - mins(b.startTime)), days })),
+          schedule: schedule.map((p: any) => ({ day: p.day, periodNumber: p.periodNumber, periodType: p.periodType || 'lecture', subject: String(p.subject), teacher: p.teacher ? String(p.teacher) : undefined, startTime: p.startTime, endTime: p.endTime, duration: p.duration || dur, room: p.room })),
+        };
+        const doc: any = existing ? await this.update(String(existing._id), payload, schoolId, userId, context) : await this.create(payload, schoolId, userId, context);
+        result.saved = true; result.timetableId = String(doc?._id || existing?._id || '');
+      }
+      results.push(result);
+    }
+    return { class: { _id: String(cls._id), name: cls.name }, results };
   }
 
   private isTimeOverlap(

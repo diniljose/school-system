@@ -73,6 +73,10 @@ export class Timetable {
     days: DayOfWeek[];
   }[];
 
+  /** the day's rows exactly as the timetable screen edits them (periods and breaks) */
+  @Prop({ type: [Object], default: [] })
+  timeSlots: { periodNumber: number; startTime: string; endTime: string; isBreak?: boolean; breakName?: string }[];
+
   @Prop({ type: Object })
   timings: {
     schoolStartTime: string;

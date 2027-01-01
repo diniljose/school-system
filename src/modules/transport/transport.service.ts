@@ -37,13 +37,20 @@ export class TransportService {
   /**
    * Create a new transport vehicle/route
    */
+  /** the same plate written with other spaces, dashes or letter case still counts as the same vehicle */
+  private plateMatch(plate: string): RegExp {
+    const core = String(plate || '').replace(/[\s-]/g, '').split('').map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s-]*');
+    return new RegExp(`^[\\s-]*${core}[\\s-]*$`, 'i');
+  }
+
   async create(schoolId: string, dto: CreateTransportDto): Promise<TransportDocument> {
+    dto.vehicleNumber = String(dto.vehicleNumber || '').trim().toUpperCase();
     const existing = await this.transportModel.findOne({
       school: new Types.ObjectId(schoolId),
-      vehicleNumber: dto.vehicleNumber,
+      vehicleNumber: this.plateMatch(dto.vehicleNumber),
     });
     if (existing) {
-      throw new ConflictException(`Vehicle with number ${dto.vehicleNumber} already exists`);
+      throw new ConflictException(`A vehicle with number ${dto.vehicleNumber} is already added.`);
     }
 
     const transport = new this.transportModel({
@@ -115,13 +122,14 @@ export class TransportService {
   ): Promise<TransportDocument> {
     // Check for duplicate vehicle number if being changed
     if (dto.vehicleNumber) {
+      dto.vehicleNumber = String(dto.vehicleNumber).trim().toUpperCase();
       const existing = await this.transportModel.findOne({
         school: new Types.ObjectId(schoolId),
-        vehicleNumber: dto.vehicleNumber,
+        vehicleNumber: this.plateMatch(dto.vehicleNumber),
         _id: { $ne: new Types.ObjectId(id) },
       });
       if (existing) {
-        throw new ConflictException(`Vehicle with number ${dto.vehicleNumber} already exists`);
+        throw new ConflictException(`A vehicle with number ${dto.vehicleNumber} is already added.`);
       }
     }
 
@@ -492,12 +500,19 @@ export class TransportService {
       throw new ConflictException('One or more selected students are already assigned to this route');
     }
 
-    const newAssignments = requestedAssignments.map((assignment) => ({
-      student: new Types.ObjectId(assignment.studentId),
-      stop: assignment.stop || '',
-      pickupTime: '',
-      dropTime: '',
-    }));
+    // a chosen stop must be one of this route's stops; its times are copied so parents see them
+    const stopsByName = new Map<string, any>(((transport as any).stops || []).map((st: any) => [String(st.name || '').trim().toLowerCase(), st]));
+    const newAssignments = requestedAssignments.map((assignment) => {
+      const wanted = String(assignment.stop || '').trim();
+      const st = wanted ? stopsByName.get(wanted.toLowerCase()) : undefined;
+      if (wanted && !st) throw new BadRequestException(`"${wanted}" is not a stop on this route. Pick one from the list.`);
+      return {
+        student: new Types.ObjectId(assignment.studentId),
+        stop: st?.name || '',
+        pickupTime: st?.pickupTime || '',
+        dropTime: st?.dropTime || '',
+      };
+    });
 
     const updated = await this.transportModel
       .findOneAndUpdate(
@@ -606,7 +621,9 @@ export class TransportService {
     const assignment = transport.assignedStudents?.find(
       (item: any) => item.student.toString() === studentId,
     );
-    return { ...transport, student, assignment };
+    // only what this child's family needs: never the other children on the bus, costs or tracking history
+    const { assignedStudents, trackingHistory, maintenance, ...vehicle } = transport as any;
+    return { ...vehicle, student, assignment, seatsTaken: (assignedStudents || []).length };
   }
 
   // ————————————————————————————————————————————————————

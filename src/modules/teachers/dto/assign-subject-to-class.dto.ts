@@ -39,4 +39,10 @@ export class RemoveSubjectFromClassDto {
   @IsMongoId()
   @IsNotEmpty()
   classId: string;
+
+  /** only these sections; left out = the whole class */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  sections?: string[];
 }

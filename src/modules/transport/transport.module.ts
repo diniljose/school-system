@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { TransportService } from './transport.service';
 import { TransportController } from './transport.controller';
+import { BusAttendanceController, MyBusController } from './bus-attendance.controller';
+import { BusAttendanceService } from './bus-attendance.service';
+import { School, SchoolSchema } from '../../database/schemas/school.schema';
 import {
   Transport,
   TransportSchema,
@@ -15,10 +18,11 @@ import { DatabaseModule } from '../../database/database/database.module';
     MongooseModule.forFeature([
       { name: Transport.name, schema: TransportSchema },
       { name: Student.name, schema: StudentSchema },
+      { name: School.name, schema: SchoolSchema },
     ]),
   ],
-  controllers: [TransportController],
-  providers: [TransportService],
+  controllers: [BusAttendanceController, MyBusController, TransportController],
+  providers: [TransportService, BusAttendanceService],
   exports: [TransportService],
 })
 export class TransportModule {}

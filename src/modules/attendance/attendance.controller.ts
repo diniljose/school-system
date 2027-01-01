@@ -7,6 +7,8 @@ import {
   Query,
   UseGuards,
   Req,
+  Delete,
+  Optional,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -27,13 +29,29 @@ import { RequirePermissions } from '../../common/decorators/permissions.decorato
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 import { SchoolStructureService } from '../school-structure/school-structure.service';
+import { DeleteRegisterDto } from './dto/delete-register.dto';
+import { ActivityLoggerService } from '../activity-logs/activity-logger.service';
 
 @ApiTags('Attendance')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('attendance')
 export class AttendanceController {
-  constructor(private readonly attendanceService: AttendanceService, private readonly structure: SchoolStructureService) {}
+  constructor(private readonly attendanceService: AttendanceService, private readonly structure: SchoolStructureService, @Optional() private readonly activityLogger?: ActivityLoggerService) {}
+
+  /** the principal removes a register saved by mistake; the reason goes to the activity log */
+  @Delete('register')
+  @RequirePermissions('attendance:delete')
+  @ApiOperation({ summary: 'Delete one saved register (class, section, day) with a reason' })
+  async deleteRegister(@Body() dto: DeleteRegisterDto, @Req() req: Request) {
+    const u: any = (req as any).user || {};
+    const r = await this.attendanceService.deleteRegister(dto, { schoolCode: u.schoolCode, isTenantUser: u.isTenantUser });
+    try {
+      this.activityLogger?.crud('delete', 'Attendance', r.id, { schoolId: u.schoolId || u.school, userId: u.id || u.sub, schoolCode: u.schoolCode, isTenantUser: u.isTenantUser },
+        { resourceName: `Register ${r.label} · ${dto.date.slice(0, 10)} · reason: ${dto.reason.trim()}` } as any);
+    } catch { /* logging never blocks */ }
+    return { deleted: true, message: `Register for ${r.label} on ${dto.date.slice(0, 10)} removed.` };
+  }
 
   /** Who may mark: anyone with attendance:create, or the class teacher of that very section (or class without sections). */
   private async assertMayMark(user: any, classId: string, section?: string) {

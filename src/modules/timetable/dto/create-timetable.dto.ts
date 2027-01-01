@@ -11,6 +11,8 @@ import {
   IsNumber,
   Min,
   IsDateString,
+  Matches,
+  ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -131,6 +133,27 @@ class TimingsDto {
   lunchDuration: number;
 }
 
+/** one row of the school day as the timetable screen shows it (a period or a break) */
+export class TimeSlotDto {
+  @IsNumber()
+  @Min(0)
+  periodNumber: number;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Times must look like 08:30' })
+  startTime: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Times must look like 08:30' })
+  endTime: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isBreak?: boolean;
+
+  @IsOptional()
+  @IsString()
+  breakName?: string;
+}
+
 export class CreateTimetableDto {
   @ApiProperty()
   @IsNotEmpty()
@@ -180,6 +203,14 @@ export class CreateTimetableDto {
   @ValidateNested({ each: true })
   @Type(() => BreakDto)
   breaks?: BreakDto[];
+
+  @ApiPropertyOptional({ type: [TimeSlotDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => TimeSlotDto)
+  timeSlots?: TimeSlotDto[];
 
   @ApiProperty({ type: TimingsDto })
   @IsNotEmpty()

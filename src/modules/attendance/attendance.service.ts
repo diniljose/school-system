@@ -243,6 +243,23 @@ export class AttendanceService {
     };
   }
 
+  /** remove one saved register (the whole day for that class and section) */
+  async deleteRegister(dto: { classId: string; section?: string; date: string }, context?: TenantContext): Promise<{ id: string; label: string }> {
+    const attendanceModel = await this.getAttendanceModel(context);
+    const classModel = await this.getClassModel(context);
+    const [y, m, d] = String(dto.date).slice(0, 10).split('-').map(Number);
+    const day = new Date(Date.UTC(y, m - 1, d));
+    if (Number.isNaN(day.getTime())) throw new BadRequestException('Date must look like 2027-01-31.');
+    const cls: any = await classModel.findById(dto.classId).select('name').lean();
+    if (!cls) throw new NotFoundException('Class not found');
+    const q: any = { class: new Types.ObjectId(dto.classId), date: day, $or: [{ subject: null }, { subject: { $exists: false } }] };
+    if (dto.section) q.section = dto.section; else q.$and = [{ $or: [{ section: null }, { section: '' }, { section: { $exists: false } }] }];
+    const doc: any = await attendanceModel.findOne(q).select('_id').lean();
+    if (!doc) throw new NotFoundException('No register is saved for that class and day.');
+    await attendanceModel.deleteOne({ _id: doc._id });
+    return { id: String(doc._id), label: `${cls.name}${dto.section ? ' · Section ' + dto.section : ''}` };
+  }
+
   async markClassAttendance(
     markAttendanceDto: MarkAttendanceDto,
     schoolId: string,

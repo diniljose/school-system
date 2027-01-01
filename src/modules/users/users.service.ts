@@ -211,6 +211,23 @@ export class UsersService {
       .exec();
   }
 
+  /** a person's own name and phone; their teacher record (if any) follows so the name matches everywhere */
+  async updateMyProfile(id: string, dto: { firstName?: string; lastName?: string; phone?: string }, context?: TenantContext): Promise<User> {
+    const model = await this.getUserModel(context);
+    const set: any = {};
+    if (dto.firstName !== undefined) set.firstName = dto.firstName.trim();
+    if (dto.lastName !== undefined) set.lastName = dto.lastName.trim();
+    if (dto.phone !== undefined) set.phone = dto.phone.trim();
+    if (set.firstName === '') throw new BadRequestException('First name cannot be empty');
+    const user: any = await model.findByIdAndUpdate(id, { $set: set }, { new: true }).select('-password -passwordResetToken -passwordResetExpires').exec();
+    if (!user) throw new NotFoundException('User not found');
+    try {
+      const Teacher: any = (model as any).db?.models?.['Teacher'];
+      if (Teacher) await Teacher.updateOne({ $or: [{ user: user._id }, { _id: user.profile }] }, { $set: set });
+    } catch { /* no teacher record */ }
+    return user;
+  }
+
   async update(id: string, updateUserDto: UpdateUserDto, context?: TenantContext): Promise<User> {
     const model = await this.getUserModel(context);
     const user = await model
@@ -297,6 +314,12 @@ export class UsersService {
     // a plain staff login (no student, teacher or parent record behind it) is removed completely;
     // a login that belongs to a person record is only switched off, so their records stay linked
     if (!found.profile) { await model.deleteOne({ _id: id }); return; }
+    // the person record it pointed to is already gone: nothing to keep linked, so remove it completely
+    const kind = ({ student: 'Student', teacher: 'Teacher', parent: 'Parent' } as any)[found.role];
+    if (kind && context?.schoolCode) {
+      const M: any = await this.tenantDatabaseService.getTenantModel<any>(context.schoolCode, kind).catch(() => null);
+      if (M && !(await M.exists({ _id: found.profile }))) { await model.deleteOne({ _id: id }); return; }
+    }
     const user = await model.findByIdAndUpdate(id, { isActive: false }, { new: true });
     if (!user) throw new NotFoundException('User not found');
   }

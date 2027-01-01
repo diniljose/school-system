@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsIn,
   IsOptional,
   IsMongoId,
   IsNumber,
@@ -23,6 +24,19 @@ export class QueryExamDto {
   @IsOptional()
   @IsMongoId()
   academicYear?: string;
+
+  @ApiPropertyOptional({ description: 'Same as academicYear (the phone app sends this name)' })
+  @IsOptional()
+  @IsMongoId()
+  academicYearId?: string;
+
+  @ApiPropertyOptional({
+    description: 'By dates, as the website shows them: scheduled = starts later, ongoing = running today, completed = ended',
+    enum: ['scheduled', 'ongoing', 'completed'],
+  })
+  @IsOptional()
+  @IsIn(['scheduled', 'ongoing', 'completed'])
+  status?: 'scheduled' | 'ongoing' | 'completed';
 
   @ApiPropertyOptional({ description: 'Filter by class ID' })
   @IsOptional()

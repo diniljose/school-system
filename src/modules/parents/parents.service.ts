@@ -147,6 +147,9 @@ export class ParentsService {
     const p: any = await P.findById(_id).lean();
     if (!p) throw new NotFoundException('Parent not found');
     if (p.children?.length) await S.updateMany({ _id: { $in: p.children } }, { $pull: { parents: _id } });
+    // their app sign-in goes too, so nobody can still sign in as a parent who no longer exists
+    const User: any = schoolCode ? await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'User').catch(() => null) : (P as any).db?.models?.['User'];
+    if (User) await User.deleteMany({ role: 'parent', $or: [{ profile: _id }, ...(p.user ? [{ _id: p.user }] : [])] });
     await P.deleteOne({ _id });
   }
 

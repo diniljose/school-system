@@ -1,13 +1,6 @@
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsEnum,
-  IsDateString,
-  Min,
-} from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, IsOptional, IsEnum, Min, IsDate } from 'class-validator';
 
 export enum PaymentMethod {
   CASH = 'cash',
@@ -31,7 +24,8 @@ export class RecordPaymentDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsDateString()
+  @Type(() => Date)
+  @IsDate()
   date?: Date;
 
   @ApiPropertyOptional()

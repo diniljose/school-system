@@ -94,7 +94,8 @@ export class FeesService {
       const existingFee = await (await this.feeModelOf()).findOne({
         school: new Types.ObjectId(schoolId),
         student: new Types.ObjectId(createFeeDto.student),
-        month: createFeeDto.month,
+        periodType: FeePeriodType.MONTHLY,
+        periodNumber: createFeeDto.month,
         year: createFeeDto.year,
       });
 
@@ -128,6 +129,10 @@ export class FeesService {
         paidAmount: 0,
         balanceAmount: netAmount,
         status: FeeStatus.PENDING,
+        // a bill made here is a monthly bill: fill the period the bill layout needs
+        periodType: FeePeriodType.MONTHLY,
+        periodNumber: createFeeDto.month,
+        periodLabel: this.generatePeriodLabel(FeePeriodType.MONTHLY, createFeeDto.month, createFeeDto.year),
       };
 
       const newFee = new (await this.feeModelOf())(feeData);
@@ -1441,11 +1446,18 @@ export class FeesService {
       'FeeStructure',
     );
 
-    const result = await FeeStructureModel.findByIdAndDelete(id).exec();
-    if (!result) {
-      throw new NotFoundException('Fee structure not found');
+    const plan: any = await FeeStructureModel.findById(id).select('name').lean().exec();
+    if (!plan) throw new NotFoundException('Fee plan not found');
+    // money already taken against this plan is part of the accounts: keep the plan, let the school turn it off
+    const FeeModel: any = await this.tenantDatabaseService.getTenantModel<any>(schoolCode, 'Fee');
+    const paid = await FeeModel.countDocuments({ feeStructure: plan._id, $or: [{ paidAmount: { $gt: 0 } }, { 'payments.0': { $exists: true } }] });
+    if (paid) {
+      throw new BadRequestException(`${plan.name} has ${paid} ${paid === 1 ? 'bill' : 'bills'} with payments, so it can't be deleted. Turn the plan off instead; past bills stay for the accounts.`);
     }
-    return { message: 'Fee structure deleted successfully' };
+    const removedBills = await FeeModel.deleteMany({ feeStructure: plan._id });
+    await FeeStructureModel.deleteOne({ _id: plan._id }).exec();
+    const n = removedBills?.deletedCount || 0;
+    return { message: `${plan.name} deleted${n ? `, with its ${n} unpaid ${n === 1 ? 'bill' : 'bills'}` : ''}.` };
   }
 
   /**

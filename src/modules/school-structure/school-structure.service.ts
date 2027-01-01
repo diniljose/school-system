@@ -304,7 +304,43 @@ export class SchoolStructureService {
       await Subject.updateOne({ _id: subject._id }, { $addToSet: { classes: cls._id } });
     }
     await this.recordTeaching(code, cls._id, section, subject._id, before, teacher?._id || null).catch(() => undefined);
-    return { classId: cid, section, subject: { _id: sid, name: subject.name }, teacher: teacher ? this.person(teacher) : null };
+    const timetable = await this.moveTimetablePeriods(code, cls._id, section, subject._id, before.map(b => String(b.teacher)), teacher?._id || null, year?._id).catch(() => null);
+    return { classId: cid, section, subject: { _id: sid, name: subject.name }, teacher: teacher ? this.person(teacher) : null, timetable };
+  }
+
+  /**
+   * The section's timetable follows the new teacher: every period of this subject in this section goes
+   * to them (also periods left from before with someone else's name). A period where the new teacher is
+   * already teaching another class is left without a teacher (and listed), so nobody is in two places at once.
+   */
+  private async moveTimetablePeriods(code: string, classId: any, section: string, subjectId: any, _previous: string[], newTeacher: any | null, yearId?: any) {
+    const TT = await this.m(code, 'Timetable');
+    const q: any = { class: classId, section, isActive: true };
+    if (yearId) q.academicYear = yearId;
+    const tt: any = await TT.findOne(q);
+    if (!tt) return { moved: 0, busy: [] as string[] };
+    const mins = (t: string) => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
+    const busyAt: { day: string; a: number; b: number }[] = [];
+    if (newTeacher) {
+      const others: any[] = await TT.find({ _id: { $ne: tt._id }, academicYear: tt.academicYear, isActive: true, 'schedule.teacher': newTeacher }).select('schedule').lean();
+      for (const o of others) for (const p of o.schedule || []) if (String(p.teacher) === String(newTeacher)) busyAt.push({ day: p.day, a: mins(p.startTime), b: mins(p.endTime) });
+    }
+    let moved = 0;
+    const busy: string[] = [];
+    for (const p of tt.schedule || []) {
+      if (String(p.subject) !== String(subjectId)) continue;
+      if (newTeacher && String(p.teacher) === String(newTeacher)) continue;
+      const a = mins(p.startTime), b = mins(p.endTime);
+      if (newTeacher && busyAt.some(x => x.day === p.day && x.a < b && a < x.b)) {
+        p.teacher = undefined;
+        busy.push(`${p.day.charAt(0).toUpperCase()}${p.day.slice(1)} period ${p.periodNumber}`);
+      } else {
+        p.teacher = newTeacher || undefined;
+      }
+      moved++;
+    }
+    if (moved) { tt.markModified('schedule'); await tt.save(); }
+    return { moved: moved - busy.length, busy };
   }
 
   /**

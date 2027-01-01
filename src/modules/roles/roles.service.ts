@@ -110,6 +110,12 @@ export const PERMISSION_MODULES = [
     permissions: ['transport:create', 'transport:view', 'transport:update', 'transport:delete'],
   },
   {
+    code: 'bus-attendance',
+    name: 'Bus attendance',
+    description: 'Mark who gets on the school bus (mark), and see every bus (view)',
+    permissions: ['bus-attendance:mark', 'bus-attendance:view'],
+  },
+  {
     code: 'academic-year',
     name: 'Academic Year',
     description: 'Academic year and terms',
